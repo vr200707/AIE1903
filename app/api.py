@@ -51,6 +51,7 @@ from app.resilience import (
 )
 from app.scorer import score_candidate
 from app.verify import mark_verification_incomplete, verify_profile
+from app.workflow_api import create_workflow_router
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -1052,3 +1053,5 @@ def qa(body: dict[str, Any]) -> dict[str, Any]:
 app.include_router(create_interview_router(_resolve_interview_profile))
 
 app.include_router(create_seminar_router(_resolve_interview_profile))
+
+app.include_router(create_workflow_router(_resolve_interview_profile))

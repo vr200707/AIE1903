@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vr200707/AIE1903/contracts/workflow.schema.json",
+  "title": "AIE1903 Recruitment Workflow Contract",
+  "description": "Recruitment cases, reviewer submissions, question feedback, question versions, and SMTP sender settings for the Project 4 workflow bus.",
+  "oneOf": [
+    { "$ref": "#/$defs/RecruitmentCase" },
+    { "$ref": "#/$defs/Review" },
+    { "$ref": "#/$defs/QuestionFeedback" },
+    { "$ref": "#/$defs/QuestionVersion" },
+    { "$ref": "#/$defs/SmtpSettings" }
+  ],
+  "$defs": {
+    "CaseStatus": {
+      "type": "string",
+      "enum": [
+        "created",
+        "resume_review",
+        "question_generation",
+        "question_review",
+        "pre_interview",
+        "scheduling",
+        "scheduled",
+        "on_hold",
+        "rejected",
+        "completed"
+      ]
+    },
+    "Decision": {
+      "type": "string",
+      "enum": ["pass", "pass_with_concerns", "on_hold", "reject"]
+    },
+    "FeedbackAction": {
+      "type": "string",
+      "enum": ["keep", "edit", "delete"]
+    },
+    "AnalysisWarning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "stage", "message", "retryable", "source"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "stage": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "minLength": 1 },
+        "retryable": { "type": "boolean" },
+        "source": { "type": ["string", "null"] }
+      }
+    },
+    "ReviewSummary": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["summary", "strengths", "risks", "recommended_focus_areas"],
+      "properties": {
+        "summary": { "type": "string" },
+        "strengths": { "type": "array", "items": { "type": "string" } },
+        "risks": { "type": "array", "items": { "type": "string" } },
+        "recommended_focus_areas": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "generated_by": { "type": "string" },
+        "generated_at": { "type": "string" }
+      }
+    },
+    "TimelineEvent": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["at", "event", "actor", "from_status", "to_status", "payload"],
+      "properties": {
+        "at": { "type": "string" },
+        "event": { "type": "string", "minLength": 1 },
+        "actor": { "type": "string", "minLength": 1 },
+        "from_status": { "type": ["string", "null"] },
+        "to_status": { "type": ["string", "null"] },
+        "payload": { "type": "object" }
+      }
+    },
+    "RecruitmentCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "profile_id",
+        "status",
+        "required_reviewers",
+        "reviewer_emails",
+        "timeline",
+        "warnings",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "case_id": { "type": "string", "minLength": 1 },
+        "profile_id": { "type": "string", "minLength": 1 },
+        "role_context": { "type": ["string", "null"] },
+        "candidate_name": { "type": ["string", "null"] },
+        "status": { "$ref": "#/$defs/CaseStatus" },
+        "required_reviewers": { "type": "integer", "minimum": 1 },
+        "reviewer_emails": {
+          "type": "array",
+          "items": { "type": "string", "format": "email" }
+        },
+        "review_summary": { "$ref": "#/$defs/ReviewSummary" },
+        "question_set_id": { "type": ["string", "null"] },
+        "timeline": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TimelineEvent" }
+        },
+        "warnings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AnalysisWarning" }
+        },
+        "error": { "type": ["object", "null"] },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" }
+      }
+    },
+    "Review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "review_id",
+        "case_id",
+        "reviewer_email",
+        "decision",
+        "created_at"
+      ],
+      "properties": {
+        "review_id": { "type": "string", "minLength": 1 },
+        "case_id": { "type": "string", "minLength": 1 },
+        "reviewer_email": { "type": "string", "format": "email" },
+        "decision": { "$ref": "#/$defs/Decision" },
+        "comments": { "type": ["string", "null"] },
+        "created_at": { "type": "string" }
+      }
+    },
+    "QuestionFeedback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feedback_id",
+        "case_id",
+        "question_set_id",
+        "question_id",
+        "action",
+        "reviewer_email",
+        "created_at"
+      ],
+      "properties": {
+        "feedback_id": { "type": "string", "minLength": 1 },
+        "case_id": { "type": "string", "minLength": 1 },
+        "question_set_id": { "type": "string", "minLength": 1 },
+        "question_id": { "type": "string", "minLength": 1 },
+        "action": { "$ref": "#/$defs/FeedbackAction" },
+        "comment": { "type": ["string", "null"] },
+        "reviewer_email": { "type": "string", "format": "email" },
+        "created_at": { "type": "string" }
+      }
+    },
+    "QuestionVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "question_set_id", "feedback_json", "created_at"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "question_set_id": { "type": "string", "minLength": 1 },
+        "feedback_json": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/QuestionFeedback" }
+        },
+        "created_at": { "type": "string" }
+      }
+    },
+    "SmtpSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configured",
+        "has_password",
+        "smtp_host",
+        "smtp_port",
+        "username",
+        "from_email",
+        "tls"
+      ],
+      "properties": {
+        "configured": { "type": "boolean" },
+        "has_password": { "type": "boolean" },
+        "smtp_host": { "type": ["string", "null"] },
+        "smtp_port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "username": { "type": ["string", "null"] },
+        "from_email": { "type": ["string", "null"] },
+        "tls": { "type": "boolean" }
+      }
+    }
+  }
+}
