@@ -1,0 +1,84 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { portal, type Person } from "@/lib/portal";
+
+export default function AccountMenu({ user }: { user: Person }) {
+  const router = useRouter();
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const initial = (user.name.match(/[\p{Script=Han}a-z]/iu)?.[0] ?? Array.from(user.name.trim())[0] ?? user.email[0]).toUpperCase();
+  const role = user.role === "candidate" ? "Candidate" : "Reviewer";
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: PointerEvent) {
+      if (!menu.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  async function logout() {
+    setBusy(true);
+    setError("");
+    try {
+      await portal("/logout", "POST");
+      router.replace("/sign-in");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not log out. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div ref={menu} className="relative shrink-0">
+      {open && (
+        <div className="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] space-y-3 rounded-xl border border-ink/15 bg-[#f3f8fc] p-3 shadow-xl">
+          <div>
+            <p className="font-medium text-ink">{user.name}</p>
+            <p className="break-all text-sm text-ink/75">{user.email}</p>
+          </div>
+          <dl className="space-y-2 text-xs text-ink">
+            {([["Role", role], ["Company", user.company], ["Phone", user.phone], ["School", user.school],
+              ["Qualification", user.degree], ["Current stage", user.stage]] as const).map(([label, value]) =>
+              value ? <div key={label} className="flex items-start justify-between gap-3"><dt className="shrink-0 text-ink/70">{label}</dt><dd className="break-words text-right">{value}</dd></div> : null)}
+          </dl>
+          {error && <p role="alert" className="text-xs text-rose-800">{error}</p>}
+          <button type="button" disabled={busy} onClick={logout} className="w-full rounded-lg border border-ink/15 px-3 py-2 text-left text-sm text-ink hover:bg-ink/5 disabled:opacity-50">
+            {busy ? "Logging out…" : "Log out"}
+          </button>
+        </div>
+      )}
+      <button
+        ref={trigger}
+        type="button"
+        aria-label={`Account details for ${user.name}`}
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+        className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-ink/5"
+      >
+        <span aria-hidden="true" data-account-initial className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-deep text-sm font-medium text-white">{initial}</span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm text-ink">{user.name}</span>
+          <span className="block truncate text-xs text-ink/75">{role}</span>
+        </span>
+        <span aria-hidden="true" className="ml-auto text-xs text-ink/65">{open ? "⌄" : "⌃"}</span>
+      </button>
+    </div>
+  );
+}

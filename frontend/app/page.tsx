@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { portal } from "@/lib/portal";
 import { mockProfile } from "@/lib/mock";
 import {
   uploadFiles,
@@ -46,6 +47,7 @@ import type {
   CvImage,
   AnalysisWarning,
   AnalysisProgress,
+  AnalyzeResponse,
   LlmAssessment,
   QAResponse,
 } from "@/lib/types";
@@ -133,14 +135,14 @@ function BulletList({
   );
 }
 
-function BackButton({ onClick }: { onClick: () => void }) {
+function BackButton({ onClick, label = "Back to home" }: { onClick: () => void; label?: string }) {
   return (
     <button
       onClick={onClick}
       className="group inline-flex items-center gap-2 rounded-full border border-ink/12 bg-ink/[0.04] px-4 py-2 text-sm text-ink/75 backdrop-blur-xl transition hover:border-accent/30 hover:text-ink"
     >
       <span className="transition-transform group-hover:-translate-x-0.5">←</span>
-      Back to home
+      {label}
     </button>
   );
 }
@@ -326,7 +328,22 @@ function StepSection({ step }: { step: (typeof STEPS)[number] }) {
 let introPlayed = false;
 
 export default function Home() {
+  return <Suspense fallback={null}><ProfilePage /></Suspense>;
+}
+
+function ProfilePage() {
+  const contact = useSearchParams().get("recruitment_contact");
   const router = useRouter();
+  useEffect(() => { if (!contact) router.replace("/recruitment"); }, [contact, router]);
+  if (!contact) return null;
+  return <Profile key={contact} recruitmentContact={contact} />;
+}
+
+function Profile({ recruitmentContact }: { recruitmentContact: string | null }) {
+  const router = useRouter();
+  const contactPath = recruitmentContact ? `/contacts/${encodeURIComponent(recruitmentContact)}` : null;
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  const backToRecruitment = () => router.push(`/recruitment?contact=${encodeURIComponent(recruitmentContact ?? "")}`);
   const { setIdentity } = useIdentity();
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [cvImages, setCvImages] = useState<CvImage[]>([]);
@@ -377,6 +394,40 @@ export default function Home() {
   });
   // 开场覆盖层结束（自动淡出或点击跳过）后，首屏内容再做一次简短进场
   const [introActive, setIntroActive] = useState(playIntro);
+
+  useEffect(() => {
+    if (!contactPath) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function load() {
+      try {
+        await portal(contactPath + "/analyze", "POST");
+        async function read() {
+          try {
+            const result = await portal<AnalyzeResponse>(contactPath + "/analysis");
+            if (!active) return;
+            if (result.status === "failed") throw new Error(result.error?.detail ?? "Analysis failed.");
+            if (result.candidate) {
+              setCandidate(result.candidate);
+              setLlmAssessment(result.assessment ?? null);
+              return;
+            }
+            timer = setTimeout(read, 1500);
+          } catch (err) {
+            if (active) setError(err instanceof Error ? err.message : "Could not load the analysis.");
+          }
+        }
+        if (active) await read();
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : "Could not start the analysis.");
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [contactPath, retryAttempt]);
 
   const getStatus = (e: Evidence): EvidenceStatus =>
     corrections.get(e) ?? e.evidence_status;
@@ -527,14 +578,16 @@ export default function Home() {
   };
 
   const handleAsk = async () => {
-    if (!profileId || !question.trim()) return;
+    if ((!contactPath && !profileId) || !question.trim()) return;
     setQaLoading(true);
     setQaResult(null);
     setQaError(null);
     try {
-      const res = await askQuestion(profileId, question.trim());
+      const res = contactPath
+        ? await portal<QAResponse>(contactPath + "/analysis/questions", "POST", { text: question.trim() })
+        : await askQuestion(profileId!, question.trim());
       setQaResult(res);
-      addAnswer(question.trim(), res);
+      if (!contactPath) addAnswer(question.trim(), res);
     } catch (e) {
       setQaError(e instanceof Error ? e.message : "Q&A failed. Please try again.");
     } finally {
@@ -560,7 +613,7 @@ export default function Home() {
 
   // 从侧栏档案库点击文件夹后，加载对应的已存档简历。
   // render 期间只更新本组件 state；clearPending 更新的是 ArchiveProvider 的 state，只能在 effect 里做。
-  if (pendingId && pendingId !== loadedArchiveId) {
+  if (!contactPath && pendingId && pendingId !== loadedArchiveId) {
     const entry = getArchive(pendingId);
     setLoadedArchiveId(pendingId);
     if (entry) {
@@ -585,12 +638,12 @@ export default function Home() {
 
   // 消费完 pendingId 信号后清空它
   useEffect(() => {
-    if (pendingId) clearPending();
-  }, [pendingId, clearPending]);
+    if (!contactPath && pendingId) clearPending();
+  }, [contactPath, pendingId, clearPending]);
 
   // 从侧栏档案库点击「Interview」分数后，加载对应档案并直接打开
   // 整体评分弹窗、选中面试板块（而非单独的小弹窗）。
-  if (pendingInterviewId && pendingInterviewId !== loadedArchiveId) {
+  if (!contactPath && pendingInterviewId && pendingInterviewId !== loadedArchiveId) {
     const entry = getArchive(pendingInterviewId);
     setLoadedArchiveId(pendingInterviewId);
     if (entry) {
@@ -614,8 +667,8 @@ export default function Home() {
   }
 
   useEffect(() => {
-    if (pendingInterviewId) clearPendingInterview();
-  }, [pendingInterviewId, clearPendingInterview]);
+    if (!contactPath && pendingInterviewId) clearPendingInterview();
+  }, [contactPath, pendingInterviewId, clearPendingInterview]);
 
   const c = candidate;
 
@@ -652,7 +705,13 @@ export default function Home() {
       <div className="relative h-screen snap-scroll overflow-y-auto text-ink">
         <Starfield image={HERO_IMAGE} calm />
 
-        {loading ? (
+        {contactPath && <div className="relative z-10 px-6 pt-6"><BackButton onClick={backToRecruitment} label="Back to recruitment" /></div>}
+        {contactPath && error ? (
+          <main className="space-y-4 px-6 py-10">
+            <p role="alert" className="text-rose-900">{error}</p>
+            <button type="button" className="rounded-full bg-ink px-4 py-2 text-white" onClick={() => {setError(null);setRetryAttempt(value => value + 1);}}>Retry analysis</button>
+          </main>
+        ) : loading || contactPath ? (
           <main className="relative flex min-h-screen flex-col justify-center px-6 py-14">
             <div
               className="animate-reveal mx-auto mb-9 max-w-3xl text-center"
@@ -664,7 +723,7 @@ export default function Home() {
               <h2 className="mt-5 font-display text-4xl font-light leading-tight sm:text-5xl">
                 Building the profile
               </h2>
-              <p className="mt-3 text-sm text-ink/75">{loadingMessage}</p>
+              <p className="mt-3 text-sm text-ink/75">{loadingMessage ?? "Extracting profile and verifying public sources..."}</p>
             </div>
             <AnalyzingStage phase={loadingMessage} progress={analysisProgress} />
           </main>
@@ -849,7 +908,7 @@ export default function Home() {
           className="animate-pop flex items-center justify-between gap-4"
           style={{ animationDelay: "0.05s" }}
         >
-          <BackButton onClick={resetToHome} />
+          <BackButton onClick={contactPath ? backToRecruitment : resetToHome} label={contactPath ? "Back to recruitment" : undefined} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             {profileId && (
               <InterviewButton
@@ -858,7 +917,8 @@ export default function Home() {
                 }
               />
             )}
-            {profileId && <button className="rounded-full border border-ink/20 px-4 py-2 text-sm" onClick={() => router.push(`/seminar?profile_id=${encodeURIComponent(profileId)}`)}>Review seminar</button>}
+            {profileId && <button className="rounded-full border border-ink/20 px-4 py-2 text-sm" onClick={() => router.push(`/recruitment?profile_id=${encodeURIComponent(profileId)}`)}>Open recruitment</button>}
+            {recruitmentContact && <button className="rounded-full border border-ink/20 px-4 py-2 text-sm" onClick={() => router.push(`/seminar?contact=${encodeURIComponent(recruitmentContact)}`)}>Request a new seminar</button>}
             <OverviewButton
               onClick={() => {
                 setOverviewSelect(null);
@@ -1312,7 +1372,7 @@ export default function Home() {
             </div>
           )}
 
-          {qaHistory.length > 0 && (
+          {!contactPath && qaHistory.length > 0 && (
             <div className="mt-6">
               <p className="text-xs font-medium uppercase tracking-[0.18em] text-ink/75">
                 History

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from fastapi.testclient import TestClient
+from tests.portal_client import reviewer_client
 from jsonschema import Draft202012Validator
 
 from app import api
@@ -672,7 +672,7 @@ class InterviewApiTests(unittest.TestCase):
         self.old_question_cache = interview_service._QUESTION_GENERATION_CACHE
         interview_service._QUESTION_GENERATION_CACHE = {}
         interview_service.STORE = InterviewStore(Path(self.temp_dir.name))
-        self.client = TestClient(api.app)
+        self.client = reviewer_client(self, api.app)
         api._UPLOADS.clear()
         api._UPLOADS["upl_test"] = {
             "profile_id": "prf_test",

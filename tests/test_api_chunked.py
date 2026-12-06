@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fastapi.testclient import TestClient
+from tests.portal_client import reviewer_client
 
 from app import api
 from app.parser import PageText, ParsedDocument
@@ -61,7 +61,7 @@ def _assessment():
 
 class TemporaryUploadDirsMixin:
     def setUp(self):
-        self.client = TestClient(api.app)
+        self.client = reviewer_client(self, api.app)
         api._UPLOADS.clear()
         api._CHUNK_SESSIONS.clear()
         self.original_upload_dir = api.UPLOAD_DIR

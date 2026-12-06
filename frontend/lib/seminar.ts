@@ -5,7 +5,7 @@ export type Video = {filename: string; display_name: string; duration_ms: number
 export type Frame = {id: string; view: View; time_ms: number; source_ms: number};
 export type Observation = {importance?:number; id: string; dimension: Dimension; observed_action: string; comment: string;
   frame_ids: string[]; start_ms: number; end_ms: number; review_status: ReviewStatus};
-export type Seminar = {id: string; profile_id: string; title: string; updated_at: string;
+export type Seminar = {candidate_name?: string; id: string; profile_id: string; title: string; updated_at: string;
   segments?: SeminarPart[]; segments_revision?: number;
   full_transcript?: {segment_id:string; start_ms:number; end_ms:number; text:string; uncertain?:boolean}[];
   script_context?:string; transcript_source?:string;

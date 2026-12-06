@@ -238,6 +238,18 @@ def create_workflow_router(profile_resolver: ProfileResolver) -> APIRouter:
             raise _error_from(exc) from exc
         return JSONResponse(status_code=201, content=question_set)
 
+    @router.get("/cases/{case_id}/invitation")
+    def resolve_invitation(case_id: str, token: str) -> dict[str, str]:
+        from urllib.parse import parse_qs, urlsplit
+
+        for item in notifications.list_outbox(case_id):
+            if item.get("kind") != "review_request":
+                continue
+            link = item["body_text"].splitlines()[-1]
+            if token and parse_qs(urlsplit(link).query).get("token") == [token]:
+                return {"reviewer_email": item["to"]}
+        raise _http_error(404, "invitation_not_found", "Review invitation not found.")
+
     @router.get("/outbox")
     def read_outbox(case_id: str | None = None) -> dict[str, Any]:
         return {"items": notifications.list_outbox(case_id or None)}
@@ -269,4 +281,6 @@ def create_workflow_router(profile_resolver: ProfileResolver) -> APIRouter:
         except RuntimeError as exc:
             raise _http_error(409, "smtp_not_configured", str(exc)) from exc
 
+    from app.preinterview import router as interview_router
+    router.include_router(interview_router)
     return router
