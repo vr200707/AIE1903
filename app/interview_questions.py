@@ -692,7 +692,11 @@ def render_question_document(
         [
             "## Generation Notes",
             "",
-            f"- Model: {generation['model']}",
+            (
+                f"- Model: {generation['model']}"
+                if generation.get("model")
+                else f"- Generation method: {generation.get('source') or 'Recorded draft'}"
+            ),
             "- Generated from the candidate profile; verify any changed facts.",
             "",
         ]

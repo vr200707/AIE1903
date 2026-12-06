@@ -6,7 +6,7 @@ from unittest import mock
 
 from PIL import Image
 from docx import Document
-from fastapi.testclient import TestClient
+from tests.portal_client import reviewer_client
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
@@ -122,7 +122,7 @@ class CvImageEndpointTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
-        self.client = TestClient(api.app)
+        self.client = reviewer_client(self, api.app)
         self.upload_id = "upl_endpoint_test"
         photo = _noisy_jpeg(seed=11)
         image_dir = self.tmp / self.upload_id / "cv_images"

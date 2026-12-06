@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import uuid
 from typing import Callable, Literal
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StrictInt
 from app import seminar_store as store
@@ -87,27 +87,104 @@ def public(record: dict, summary: bool = False) -> dict:
     return value
 
 
-def create_seminar_router(profile_resolver: Callable[[str], dict]) -> APIRouter:
-    router = APIRouter(prefix='/api/seminars', tags=['seminars'])
+class SeminarRequest(BaseModel):
+    contact_id: str
+    title: str = Field(min_length=1, max_length=200)
+
+
+def request_summary(record):
+    summary = {key: record[key] for key in ("id", "title", "candidate_name", "reviewer_name",
+                                         "contact_id", "recordings_submitted")}
+    summary["accepted"] = seminar_accepted(record)
+    return summary
+
+
+def seminar_accepted(record):
+    return record.get("accepted", bool(record.get("recordings_submitted") or record.get("videos") or record.get("uploads")))
+
+
+def authorize_seminar(request: Request):
+    from app.portal_store import current_user, role_required
+    user = current_user(request)
+    request.state.seminar_user = user
+    ident = request.path_params.get("session_id")
+    if not ident:
+        return
+    record = get_record(ident)
+    if record.get(user["role"] + "_id") != user["id"]:
+        raise HTTPException(404, "Seminar request not found.")
+    operation = request.scope["route"].name
+    if operation == "accept_seminar":
+        role_required(user, "candidate")
+        return
+    if not seminar_accepted(record):
+        raise HTTPException(409, "The seminar invitation is awaiting acceptance.")
+    if operation in {"init_upload", "chunk", "complete", "submit_recordings"}:
+        role_required(user, "candidate")
+        if record["recordings_submitted"]:
+            raise HTTPException(409, "Recordings have already been submitted.")
+    else:
+        role_required(user, "reviewer")
+        if not record["recordings_submitted"]:
+            raise HTTPException(409, "Waiting for the candidate to submit recordings.")
+
+
+def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None) -> APIRouter:
+    router = APIRouter(prefix='/api/seminars', tags=['seminars'],
+                       dependencies=[] if profile_resolver else [Depends(authorize_seminar)])
     recover_interrupted()
     segments.recover_jobs()
 
-    @router.post('', status_code=201)
-    def create(body: Create):
-        if not body.profile_id.strip() or not body.title.strip():
-            raise HTTPException(422, 'Candidate and seminar title are required.')
-        profile=profile_resolver(body.profile_id)
-        name=((profile.get('candidate') or {}).get('basic_info') or {}).get('name')
-        if not isinstance(name,str) or not name.strip():
-            raise HTTPException(422, 'Candidate must have a name before creating a seminar.')
-        record=store.create(body.profile_id, body.title.strip())
-        record['candidate_name']=name.strip()
-        store.save(record)
-        return public(record)
+    if profile_resolver is None:
+        @router.post('', status_code=201)
+        def request_seminar(body: SeminarRequest, request: Request):
+            from app.portal_api import contact_for
+            from app.portal_store import db, role_required
+            user = request.state.seminar_user
+            role_required(user, "reviewer")
+            if not body.title.strip():
+                raise HTTPException(422, "Enter a seminar title.")
+            with db() as conn:
+                contact = contact_for(conn, body.contact_id, user, "accepted")
+            with store.lock:
+                record = store.create(contact["package"], body.title.strip())
+                record.update(contact_id=contact["id"], candidate_id=contact["owner"],
+                              reviewer_id=user["id"], candidate_name=contact["candidate_name"],
+                              reviewer_name=user["name"], accepted=False)
+                store.save(record)
+            return request_summary(record)
 
-    @router.get('')
-    def listing(profile_id: str | None = None):
-        return [public(r, summary=True) for r in store.list_sessions(profile_id)]
+        @router.post('/{session_id}/accept')
+        def accept_seminar(session_id: str):
+            with store.lock:
+                record = get_record(session_id)
+                if not seminar_accepted(record):
+                    record["accepted"] = True
+                    store.save(record)
+                return request_summary(record)
+
+        @router.get('')
+        def requests(request: Request):
+            user = request.state.seminar_user
+            return [request_summary(r) for r in store.list_sessions()
+                    if r.get(user["role"] + "_id") == user["id"]]
+    else:
+        @router.post('', status_code=201)
+        def create(body: Create):
+            if not body.profile_id.strip() or not body.title.strip():
+                raise HTTPException(422, 'Candidate and seminar title are required.')
+            profile=profile_resolver(body.profile_id)
+            name=((profile.get('candidate') or {}).get('basic_info') or {}).get('name')
+            if not isinstance(name,str) or not name.strip():
+                raise HTTPException(422, 'Candidate must have a name before creating a seminar.')
+            record=store.create(body.profile_id, body.title.strip())
+            record['candidate_name']=name.strip()
+            store.save(record)
+            return public(record)
+
+        @router.get('')
+        def listing(profile_id: str | None = None):
+            return [public(r, summary=True) for r in store.list_sessions(profile_id)]
 
     @router.get('/{session_id}')
     def read(session_id: str):
@@ -131,6 +208,8 @@ def create_seminar_router(profile_resolver: Callable[[str], dict]) -> APIRouter:
         with store.lock:
             record = get_record(session_id)
             editable(record)
+            if record.get("contact_id") and record["recordings_submitted"]:
+                raise HTTPException(409, "Recordings have already been submitted.")
             upload_id = uuid.uuid4().hex
             # One pending upload per view. Re-init abandons only unfinished chunks.
             old = record['uploads'].get(view)
@@ -214,6 +293,8 @@ def create_seminar_router(profile_resolver: Callable[[str], dict]) -> APIRouter:
     def submit_recordings(session_id: str, body: RecordingSubmission):
         with store.lock:
             record=get_record(session_id); editable(record)
+            if record.get("contact_id") and record["recordings_submitted"]:
+                raise HTTPException(409, "Recordings have already been submitted.")
             if not record['videos'].get('speaker'):
                 raise HTTPException(422, 'Speaker recording is required.')
             if any(view!='screen' or body.include_screen for view in record.get('uploads',{})):

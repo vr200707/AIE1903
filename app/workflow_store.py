@@ -111,6 +111,17 @@ class WorkflowStore:
                     UNIQUE(case_id, version)
                 );
 
+                CREATE TABLE IF NOT EXISTS preinterviews (
+                    case_id TEXT PRIMARY KEY REFERENCES cases(id),
+                    snapshot TEXT NOT NULL,
+                    report TEXT
+                );
+                CREATE TABLE IF NOT EXISTS interview_slots (
+                    id TEXT PRIMARY KEY,
+                    interviewer TEXT NOT NULL,
+                    starts TEXT NOT NULL,
+                    case_id TEXT UNIQUE REFERENCES cases(id)
+                );
                 CREATE INDEX IF NOT EXISTS idx_reviews_case
                     ON reviews(case_id);
 

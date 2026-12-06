@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import Sidebar from "@/components/Sidebar";
+import PortalGate from "@/components/PortalGate";
 import { IdentityProvider } from "@/components/IdentityProvider";
 import { ArchiveProvider } from "@/components/ArchiveProvider";
 import { QaHistoryProvider } from "@/components/QaHistoryProvider";
@@ -18,10 +18,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ArchiveProvider>
           <IdentityProvider>
             <QaHistoryProvider>
-              <div className="flex min-h-screen">
-                <Sidebar />
-                <div className="min-w-0 flex-1">{children}</div>
-              </div>
+              <PortalGate>{children}</PortalGate>
               <CursorParticles />
             </QaHistoryProvider>
           </IdentityProvider>

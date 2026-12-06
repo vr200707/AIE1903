@@ -1052,6 +1052,31 @@ def qa(body: dict[str, Any]) -> dict[str, Any]:
 
 app.include_router(create_interview_router(_resolve_interview_profile))
 
-app.include_router(create_seminar_router(_resolve_interview_profile))
+app.include_router(create_seminar_router())
 
 app.include_router(create_workflow_router(_resolve_interview_profile))
+
+
+# The portal is the authenticated entry point for new recruitment cases.
+from app.portal_api import router as portal_router
+from app.portal_store import current_user as portal_user, initialize as initialize_portal
+
+initialize_portal()
+app.include_router(portal_router)
+
+
+@app.middleware("http")
+async def restrict_legacy_routes(request: Request, call_next):
+    path=request.url.path
+    if path.startswith("/api/recruitment"):
+        return JSONResponse(status_code=404,content={"detail":"Open Recruitment in the portal."})
+    if path == "/api/seminars" or path.startswith("/api/seminars/"):
+        return await call_next(request)  # Seminar routes authorize each participant and action.
+    if path.startswith("/api/") and not path.startswith("/api/portal/"):
+        try:
+            user=portal_user(request)
+            if user["role"]!="reviewer":
+                return JSONResponse(status_code=403,content={"detail":"This tool is available to reviewers."})
+        except HTTPException as exc:
+            return JSONResponse(status_code=exc.status_code,content={"detail":exc.detail})
+    return await call_next(request)

@@ -9,7 +9,7 @@ import {createRoot} from 'react-dom/client';
 import {JSDOM} from 'jsdom';
 const frontend=path.resolve(import.meta.dirname,'..'),temp=path.join(frontend,'.cache','page-test');
 await mkdir(temp,{recursive:true});
-let source=await readFile(path.join(frontend,'app/seminar/page.tsx'),'utf8');
+let source=await readFile(path.join(frontend,'components/seminar/SeminarReview.tsx'),'utf8');
 source=source.replace('import Link from "next/link";','function Link({children,href}){return <a href={href}>{children}</a>;}')
 .replace('import { useArchive } from "@/components/ArchiveProvider";','function useArchive(){return {archives:[{profileId:"p",name:"Test"}]};}')
 .replace('import Starfield, { HERO_IMAGE } from "@/components/Starfield";','function Starfield(){return null;} const HERO_IMAGE="";')
@@ -27,16 +27,20 @@ test('restored seminar and navigation do not produce duplicate component keys',a
  globalThis.fetch=async()=>({ok:true,json:async()=>record});console.error=(...args)=>errors.push(args.join(' '));
  const root=createRoot(document.getElementById('root'));
  try{
-  await act(async()=>{root.render(React.createElement(Page));await new Promise(resolve=>setTimeout(resolve,10));});
+  await act(async()=>{root.render(React.createElement(Page,{initial:record}));await new Promise(resolve=>setTimeout(resolve,10));});
   assert.ok(document.querySelector('[data-component="AlignmentEvidence"]'));
   assert.ok(document.querySelector('[data-component="DualVideoPlayer"]'));
-  for(const name of ['4. Structure','3. Alignment']){
+  for(const name of ['2. Structure','1. Alignment']){
    const button=[...document.querySelectorAll('button')].find(b=>b.textContent===name);
    await act(async()=>button.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true})));
   }
   assert.deepEqual(errors.filter(e=>e.includes('same key')),[]);
  }finally{await act(async()=>root.unmount());console.error=previousError;globalThis.fetch=previousFetch;dom.window.close();}
 });
+let submission=await readFile(path.join(frontend,'components/seminar/Submission.tsx'),'utf8');
+submission=submission.replace('import { input, pill } from "@/lib/portal";','const input="",pill="";').replace('@/lib/seminar',pathToFileURL(path.join(frontend,'lib/seminar.ts')).href);
+await writeFile(path.join(temp,'submission.mjs'),ts.transpileModule(submission,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
+const {default:Submission}=await import(pathToFileURL(path.join(temp,'submission.mjs')).href);
 test('file selection stays local and speaker is required; submitting speaker alone skips alignment',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/seminar?session=sem_test&step=1'});
  globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.Event=dom.window.Event;
@@ -59,7 +63,7 @@ test('file selection stays local and speaker is required; submitting speaker alo
   await act(async()=>input.dispatchEvent(new dom.window.Event('change',{bubbles:true})));
  };
  try {
-  await act(async()=>{root.render(React.createElement(Page));await new Promise(r=>setTimeout(r,10));});
+  await act(async()=>{root.render(React.createElement(Submission,{invitation:record,refresh:async()=>{}}));await new Promise(r=>setTimeout(r,10));});
   assert.equal(button('Submit recordings').disabled,true);
   await select('screen');
   assert.equal(button('Submit recordings').disabled,true,'screen alone cannot be submitted');
@@ -71,10 +75,7 @@ test('file selection stays local and speaker is required; submitting speaker alo
   await act(async()=>{button('Submit recordings').click();await new Promise(r=>setTimeout(r,20));});
   assert.ok(calls.some(([url])=>url.endsWith('/videos/submit')));
   assert.ok(!calls.some(([url])=>url.includes('/alignment')));
-  assert.ok(!document.querySelector('[aria-label="Seminar workflow"]').textContent.includes('Alignment'));
-  assert.equal(document.querySelector('[aria-current="step"]').textContent,'3. Structure');
-  await act(async()=>button('← Previous').click());
-  assert.equal(document.querySelector('[aria-current="step"]').textContent,'2. Videos');
+  assert.equal(document.querySelector('[aria-label="Seminar workflow"]'),null);
  } finally {await act(async()=>root.unmount());globalThis.fetch=previousFetch;dom.window.close();}
 });
 
