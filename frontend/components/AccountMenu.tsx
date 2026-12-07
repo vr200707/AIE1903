@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { portal, type Person } from "@/lib/portal";
@@ -58,6 +59,8 @@ export default function AccountMenu({ user }: { user: Person }) {
               ["Qualification", user.degree], ["Current stage", user.stage]] as const).map(([label, value]) =>
               value ? <div key={label} className="flex items-start justify-between gap-3"><dt className="shrink-0 text-ink/70">{label}</dt><dd className="break-words text-right">{value}</dd></div> : null)}
           </dl>
+          {user.role==="reviewer" && <Link href="/company-settings" onClick={()=>setOpen(false)}
+            className="block rounded-lg border border-ink/15 px-3 py-2 text-sm text-ink hover:bg-ink/5">Company settings</Link>}
           {error && <p role="alert" className="text-xs text-rose-800">{error}</p>}
           <button type="button" disabled={busy} onClick={logout} className="w-full rounded-lg border border-ink/15 px-3 py-2 text-left text-sm text-ink hover:bg-ink/5 disabled:opacity-50">
             {busy ? "Logging out…" : "Log out"}

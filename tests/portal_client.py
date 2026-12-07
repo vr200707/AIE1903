@@ -16,7 +16,7 @@ def reviewer_client(test, app):
     test.addCleanup(client.close)
     response = client.post("/api/portal/register", data={
         "role": "reviewer", "name": "Test Reviewer", "email": "reviewer@example.test",
-        "company": "sy", "password": "test-reviewer-password",
+        "password": "test-reviewer-password",
     })
     response.raise_for_status()
     return client

@@ -5,15 +5,18 @@ import { useWorkspaceAccount } from "@/components/PortalGate";
 import { Section } from "@/components/Section";
 import Starfield, { HERO_IMAGE } from "@/components/Starfield";
 import Link from "next/link";
-import {useSearchParams, useRouter} from "next/navigation";
+import {useSearchParams} from "next/navigation";
 import { seminarRequest } from "@/lib/seminar";
+import ReviewerDetails from "@/components/recruitment/ReviewerDetails";
+import ContactCompany from "@/components/recruitment/ContactCompany";
 import Messages from "@/components/recruitment/Messages";
 import RecruitmentGuide from "@/components/recruitment/RecruitmentGuide";
+import AvatarPreview from "../career-model/AvatarPreview";
 import { card, input, outline, pill, portal, stages, type Person } from "@/lib/portal";
 
 type Package={id:string;filename:string;name:string;school:string;degree:string;stage:string;favorite:boolean;contact_status?:string};
 type ContactSeminar = {id:string; contact_id:string; title:string; accepted:boolean; recordings_submitted:boolean};
-type Contact={id:string;package:string;filename:string;candidate_name:string;reviewer_name:string;reviewer_email:string;company:string;status:string;progress:string;case_id?:string};
+type Contact={id:string;package:string;filename:string;candidate_name:string;reviewer_name:string;reviewer_email:string;company:string|null;status:string;progress:string;case_id?:string};
 type Evidence={id:string;label:string;state:string;url?:string;image?:string};
 type Question={question_id:string;text:string};
 type Profile={status:string;error?:string;result?:{mode:string;score?:number;profile:{candidate:{overall_evaluation?:{summary?:string};basic_info?:{position?:string;institution?:string}}}};rating?:number;
@@ -53,8 +56,8 @@ function RecruitmentRoute() {
 }
 
 function RecruitmentWorkspace({contactId, progress}:{contactId:string; progress:boolean}) {
-  const router=useRouter();
   const account=useWorkspaceAccount();
+  const [requestedConversation,setRequestedConversation]=useState<string>();
   const [user,setUser]=useState(account);
   const [items,setItems]=useState<Package[]>([]);
   const [seminars,setSeminars]=useState<ContactSeminar[]>([]);
@@ -64,6 +67,7 @@ function RecruitmentWorkspace({contactId, progress}:{contactId:string; progress:
   const [selected,setSelected]=useState(contactId);
   const [pkg,setPkg]=useState("");
   const [evidence,setEvidence]=useState<Evidence[]>([]);
+  const [expandedEvidencePackage,setExpandedEvidencePackage]=useState<string>();
   const [profile,setProfile]=useState<Profile>();
   const [flow,setFlow]=useState<Flow>();
   const [answers,setAnswers]=useState<Record<string,string>>({});
@@ -128,12 +132,32 @@ function RecruitmentWorkspace({contactId, progress}:{contactId:string; progress:
   }
   function formData(e:FormEvent<HTMLFormElement>) {e.preventDefault();return new FormData(e.currentTarget);}
   function choose(id:string){if(id===selected)return;setSelected(id);setProfile(undefined);setFlow(undefined);setEvidence([]);setAnswers({});setRating("");}
+  async function requestEvidence(itemId:string) {
+    let recipientId: string | undefined;
+    await act(async()=>{
+      const receipt=await portal<{recipientId:string}>(`${root}/evidence/${encodeURIComponent(itemId)}/request`,"POST");
+      recipientId=receipt.recipientId;
+    });
+    if(recipientId)setRequestedConversation(recipientId);
+  }
   function evidencePanel(packageId:string) {
+    const collapsedCount=3;
+    const expanded=expandedEvidencePackage===packageId;
+    const hasMore=reviewer && evidence.length>collapsedCount;
+    const visibleEvidence=hasMore && !expanded ? evidence.slice(0,collapsedCount) : evidence;
+    const listId=`evidence-list-${packageId}`;
     return <Section title={reviewer?"Supporting evidence":"Evidence to provide"} collapsible={false}>
-      <div className="space-y-3">
+      <div id={listId} className="space-y-3">
         {!evidence.length&&<p>No evidence items need attention.</p>}
-        {evidence.map(item=><article key={item.id} className={card}>
-          <p>{item.label}</p><p className="text-sm text-ink/70">{item.state==="unverifiable"?"Unable to verify":titleFor(item.state)}</p>
+        {visibleEvidence.map(item=><article key={item.id} className={card}>
+          <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
+            <div className="min-w-0 space-y-2">
+              <p>{item.label}</p>
+              <p className="text-sm text-ink/70">{item.state==="unverifiable"?"Unable to verify":titleFor(item.state)}</p>
+            </div>
+            {reviewer&&accepted&&["pending","resubmit"].includes(item.state)&&
+              <button type="button" className={outline+" shrink-0"} disabled={busy} onClick={()=>void requestEvidence(item.id)}>Request evidence</button>}
+          </div>
           {item.url&&<a className="text-accent underline" href={item.url} target="_blank" rel="noreferrer">Open evidence link</a>}
           {item.image&&<a className="text-accent underline" href={"/api/portal/packages/"+packageId+"/evidence/"+item.id+"/image"} target="_blank" rel="noreferrer">View uploaded image</a>}
           {reviewer&&item.state==="submitted"&&<div className="flex flex-wrap gap-2">
@@ -148,6 +172,10 @@ function RecruitmentWorkspace({contactId, progress}:{contactId:string; progress:
           </form>}
         </article>)}
       </div>
+      {hasMore&&<button type="button" className={outline+" mt-3"} aria-expanded={expanded} aria-controls={listId}
+        onClick={()=>setExpandedEvidencePackage(expanded ? undefined : packageId)}>
+        {expanded ? "Show less" : `Show all ${evidence.length} evidence items`}
+      </button>}
     </Section>;
   }
   return <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-8 text-ink md:px-10">
@@ -156,7 +184,7 @@ function RecruitmentWorkspace({contactId, progress}:{contactId:string; progress:
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div><p className="text-sm text-accent">{reviewer?"Reviewer workspace":"Candidate workspace"}{user?" · "+user.name:""}</p>
         <h1 className="mt-1 text-4xl font-semibold sm:text-5xl">{detail ? contact?.candidate_name || "Candidate profile" : "Recruitment"}</h1></div>
-      <div className="flex flex-wrap items-center gap-2"><RecruitmentGuide role={user?.role}/>{user&&<Messages user={user}/>}</div>
+      <div className="flex flex-wrap items-center gap-2">{user&&<><RecruitmentGuide key={user.id} role={user.role}/><Messages user={user} requestedConversation={requestedConversation} onClose={()=>setRequestedConversation(undefined)}/></>}</div>
     </header>
     {!detail && <nav aria-label="Workspace" className="flex flex-wrap gap-2">
       <button className={tab==="packages"?pill:outline} onClick={()=>setTab("packages")}>{reviewer?"Market":"My résumés"}</button>
@@ -173,7 +201,9 @@ function RecruitmentWorkspace({contactId, progress}:{contactId:string; progress:
             <div className="flex flex-wrap gap-2">
               <a className={outline} href={"/api/portal/packages/"+p.id+"/pdf"} target="_blank" rel="noreferrer">View résumé</a>
               {reviewer?<><button className={outline} disabled={busy} onClick={()=>run("/packages/"+p.id+"/favorite?enabled="+!p.favorite,undefined,"PUT")}>{p.favorite?"Unsave":"Save"}</button>
-                {!p.contact_status?<button className={pill} disabled={busy} onClick={()=>act(async()=>{const c=await portal<Contact>("/packages/"+p.id+"/invite","POST");await refresh();router.push("/recruitment?contact="+encodeURIComponent(c.id));})}>Send contact invitation</button>:<span className="self-center text-sm">{titleFor(p.contact_status)}</span>}</>:
+                {!p.contact_status
+                  ? <button className={pill} disabled={busy} onClick={()=>run("/packages/"+p.id+"/invite")}>Send contact invitation</button>
+                  : <span className="self-center text-sm" role="status">{p.contact_status==="pending"?"Invitation sent":titleFor(p.contact_status)}</span>}</>:
                 <button className={outline} onClick={()=>{setEvidence([]);setPkg(p.id);}}>Supporting evidence</button>}
             </div>
           </article>)}
@@ -200,26 +230,37 @@ function RecruitmentWorkspace({contactId, progress}:{contactId:string; progress:
             <img src={`/api/portal/packages/${c.package}/cover`} alt={`First page of ${c.candidate_name}’s résumé`} loading="lazy" className="h-full min-h-0 max-w-full object-contain"/>
           </div>
           <span className="text-sm text-accent">{progressLabel(c.progress,true)} →</span>
-        </Link>) : contacts.map(c=><button type="button" key={c.id} disabled={busy} aria-current={selected===c.id?"true":undefined}
-          className={`flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-left transition hover:border-accent/60 ${selected===c.id?"border-accent/60 bg-accent/10":"border-ink/15 bg-white/40"}`}
-          onClick={()=>choose(c.id)}>
-          <span className="min-w-0"><strong className="block">{reviewer?c.candidate_name:c.reviewer_name}</strong><span className="block break-words text-sm text-ink/70">{c.filename}</span></span>
-          <span className="rounded-full bg-white/70 px-3 py-1 text-sm text-accent">{progressLabel(c.progress,reviewer)} <span aria-hidden="true">→</span></span>
-        </button>)}
+        </Link>) : contacts.map(c=><div key={c.id}
+          className={`rounded-xl border p-3 transition hover:border-accent/60 ${selected===c.id?"border-accent/60 bg-accent/10":"border-ink/15 bg-white/40"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <ReviewerDetails name={c.reviewer_name} email={c.reviewer_email} company={c.company}/>
+            <button type="button" disabled={busy} aria-current={selected===c.id?"true":undefined}
+              className="rounded-full bg-white/70 px-3 py-1 text-sm text-accent hover:bg-white focus-visible:outline-accent"
+              onClick={()=>choose(c.id)}>
+              {progressLabel(c.progress,false)} <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          {c.status==="accepted"&&<ContactCompany contactId={c.id}/>}
+        </div>)}
       </div></Section>}
       {(!reviewer || detail) && <>
       {contact&&<Section title={reviewer?"Candidate profile":contact.reviewer_name} collapsible={false}>
-        {detail && <p>{[items.find(p=>p.id===contact.package)?.school,items.find(p=>p.id===contact.package)?.degree,items.find(p=>p.id===contact.package)?.stage].filter(Boolean).join(" · ")}</p>}
-        <p>{detail?<a className="text-accent underline" href={`/api/portal/packages/${contact.package}/pdf`} target="_blank" rel="noreferrer">View résumé</a>:contact.filename}{!reviewer?" · "+contact.company+" · "+contact.reviewer_email:""}</p>
-        <p className="mt-2 text-sm font-medium text-accent">{progressLabel(contact.progress,reviewer)}</p>
+        <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
+          <div className="min-w-0">
+            {detail && <p>{[items.find(p=>p.id===contact.package)?.school,items.find(p=>p.id===contact.package)?.degree,items.find(p=>p.id===contact.package)?.stage].filter(Boolean).join(" · ")}</p>}
+            <p>{detail?<a className="text-accent underline" href={`/api/portal/packages/${contact.package}/pdf`} target="_blank" rel="noreferrer">View résumé</a>:contact.filename}{!reviewer?" · "+contact.company+" · "+contact.reviewer_email:""}</p>
+            {!reviewer&&<p className="mt-2 text-sm font-medium text-accent">{progressLabel(contact.progress,false)}</p>}
+          </div>
+          {accepted && reviewer && <AvatarPreview contactId={contact.id} name={contact.candidate_name}/>}
+        </div>
         {contact.status==="pending"&&!reviewer&&<div className="mt-3 flex gap-2">
           <button className={pill} disabled={busy} onClick={()=>run(root+"/respond?accept=true")}>Accept contact invitation</button>
           <button className={outline} disabled={busy} onClick={()=>run(root+"/respond?accept=false")}>Decline</button>
         </div>}
         {accepted && reviewer && <div className="mt-3 space-y-2">
-          {seminars.filter(s=>s.contact_id===contact.id).map(s=><div key={s.id} className="text-sm">
+          {seminars.filter(s=>s.contact_id===contact.id).map(s=><div key={s.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-xl border border-ink/15 bg-white/40 px-4 py-3 text-sm">
             {s.accepted ? <Link className="text-accent underline" href={`/seminar?session=${encodeURIComponent(s.id)}`}>{s.title}</Link> : <strong>{s.title}</strong>}
-            <span> · {s.recordings_submitted?"Recordings submitted":s.accepted?"Invitation accepted · Awaiting recordings":"Invitation sent · Awaiting acceptance"}</span>
+            <span className="text-slate-600">({s.recordings_submitted?"Recordings submitted":s.accepted?"Invitation accepted · Awaiting recordings":"Invitation sent · Awaiting acceptance"})</span>
           </div>)}
           <Link className={outline+" inline-block"} href={`/seminar?contact=${encodeURIComponent(contact.id)}`}>Request a new seminar</Link>
         </div>}
@@ -227,16 +268,21 @@ function RecruitmentWorkspace({contactId, progress}:{contactId:string; progress:
       </Section>}
       {accepted&&activePackage&&evidencePanel(activePackage)}
       {accepted&&reviewer&&<Section title="Profile analysis" collapsible={false}><div className="space-y-3">
-        {contact && <Link className={pill} href={`/?recruitment_contact=${encodeURIComponent(contact.id)}`}>
-          {profile?.result ? "Open profile analysis" : profile?.status === "running" ? "View analysis progress" : "Analyze résumé"}
-        </Link>}
+        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
+          {contact && <Link className={pill+" inline-flex shrink-0"} href={`/?recruitment_contact=${encodeURIComponent(contact.id)}`}>
+            {profile?.result ? "Open profile analysis" : profile?.status === "running" ? "View analysis progress" : "Analyze résumé"}
+          </Link>}
+          {profile?.result&&<form className="flex w-full min-w-0 flex-wrap items-end gap-2 sm:w-auto sm:flex-nowrap"
+            onSubmit={e=>{e.preventDefault();void run(root+"/rating?rating="+rating);}}>
+            <label className="min-w-28 flex-1 sm:w-32">
+              Your score (0–10)
+              <input className={input} type="number" min={0} max={10} step="0.1" required placeholder={String(profile.rating??"")} value={rating} onChange={e=>setRating(e.target.value)}/>
+            </label>
+            <button className={outline+" shrink-0"} disabled={busy}>Save score</button>
+          </form>}
+        </div>
         {profile?.error&&<p role="alert">{profile.error}</p>}
-        {profile?.result&&<>
-          <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void run(root+"/rating?rating="+rating);}}>
-            <label>Your score (0–10)<input className={input} type="number" min={0} max={10} step="0.1" required placeholder={String(profile.rating??"")} value={rating} onChange={e=>setRating(e.target.value)}/></label>
-            <button className={outline} disabled={busy}>Save score</button></form>
-          {!contact?.case_id&&<button className={pill} disabled={busy} onClick={()=>run(root+"/start")}>Start recruitment</button>}
-        </>}
+        {profile?.result&&!contact?.case_id&&<button className={pill} disabled={busy} onClick={()=>run(root+"/start")}>Start recruitment</button>}
         {!!profile?.colleagues.length&&<div className={card}><h3>Company activity</h3>{profile.colleagues.map((p,i)=><p key={i}>{p.name} · {titleFor(p.status)}{p.rating!=null?" · Score "+p.rating+"/10":""}{p.progress?" · "+titleFor(p.progress):""} · {p.activity} UTC</p>)}</div>}
       </div></Section>}
       {accepted&&flow&&<Section title="Interview workflow" collapsible={false}><div className="space-y-3">
