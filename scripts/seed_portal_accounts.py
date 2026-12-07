@@ -30,7 +30,7 @@ def seed(source,reviewer_email):
             raise SystemExit("The existing trial credentials belong to another reviewer.")
         if not account(conn,reviewer_email):
             create_account(conn,email=reviewer_email,password=reviewer["password"],
-                           role="reviewer",name="Steven",company="sy")
+                           role="reviewer",name="Steven")
         for filename,name,phone,school,degree,stage,position,institution,summary in SAMPLES:
             cv=source/filename
             if not PdfReader(cv).pages:

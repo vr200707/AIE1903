@@ -9,17 +9,18 @@ from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from pypdf import PdfReader
 
 from app import interview_service, preinterview, workflow_service as workflow
+from app.career_model import assign_avatar_model, candidate_avatar_variant, display_cards, sample_model
 from app.extractor import extract_profile
 from app.parser import parse_document
-from app.portal_store import (COOKIE, ROOT, account, create_account, current_user, db,
-                              password_hash, public_account, role_required, token_hash, uid)
+from app.portal_store import (COOKIE, ROOT, account, add_company_reviewer, company_manager, company_positions, create_account, create_company, current_user, db,
+                              password_hash, public_account, reviewer_companies, role_required, token_hash, uid, update_company)
 from app.verify import verify_profile
 
 router = APIRouter(prefix="/api/portal")
@@ -30,6 +31,108 @@ class Login(BaseModel):
     role: Literal["candidate", "reviewer"]
     email: str = Field(max_length=254)
     password: str = Field(max_length=256)
+
+
+class HiringPosition(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=4000)
+
+
+class CompanyDetails(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=120)
+    positions: list[HiringPosition] = Field(min_length=1)
+    website: HttpUrl
+
+    @field_validator("website")
+    @classmethod
+    def website_without_credentials(cls, website):
+        if website.username is not None or website.password is not None:
+            raise ValueError("Enter a company website without login credentials.")
+        return website
+
+    def store_fields(self):
+        return {"name": self.name, "website": str(self.website),
+                "positions": [(position.title, position.description) for position in self.positions]}
+
+
+class CompanyRegistration(CompanyDetails):
+    code: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    reviewer_ids: list[str] = Field(min_length=1, max_length=3)
+
+    @field_validator("reviewer_ids")
+    @classmethod
+    def unique_reviewers(cls, ids):
+        if len(set(ids)) != len(ids):
+            raise ValueError("Choose different Reviewer accounts.")
+        return ids
+
+
+@router.get("/companies/reviewer-search")
+def search_company_reviewers(response: Response, q: str = Query(max_length=120)):
+    response.headers["Cache-Control"] = "private, no-store"
+    query = q.strip().lower()
+    if len(query) < 2:
+        return []
+    with db() as conn:
+        rows = conn.execute("""SELECT id, name, email FROM accounts
+                               WHERE role='reviewer' AND instr(lower(name), ?) > 0
+                               ORDER BY name COLLATE NOCASE, email LIMIT 8""", (query,))
+        return [dict(row) for row in rows]
+
+
+@router.post("/companies", status_code=201)
+def register_company(body: CompanyRegistration):
+    code = body.code.lower()
+    with db() as conn:
+        create_company(conn, code=code, reviewer_ids=body.reviewer_ids, **body.store_fields())
+    return {"name": body.name, "code": code}
+
+
+@router.get("/companies/workspace")
+def list_reviewer_companies(response: Response, user=User):
+    role_required(user, "reviewer")
+    response.headers["Cache-Control"] = "private, no-store"
+    with db() as conn:
+        return reviewer_companies(conn, user["id"])
+
+
+@router.get("/companies/{code}/reviewer-search")
+def search_available_reviewers(code: str, response: Response, q: str = Query(max_length=120), user=User):
+    role_required(user, "reviewer")
+    response.headers["Cache-Control"] = "private, no-store"
+    query = q.strip().lower()
+    with db() as conn:
+        if not company_manager(conn, code, user["id"]):
+            raise HTTPException(403, "Only this company's managers can add reviewers.")
+        if len(query) < 2:
+            return []
+        rows = conn.execute("""SELECT id, name, email FROM accounts
+                               WHERE role='reviewer' AND (company IS NULL OR company='')
+                                 AND instr(lower(name), ?) > 0
+                               ORDER BY name COLLATE NOCASE, email LIMIT 8""", (query,))
+        return [dict(row) for row in rows]
+
+
+class ReviewerMembership(BaseModel):
+    reviewer_id: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/companies/{code}/reviewers")
+def join_company_reviewer(code: str, body: ReviewerMembership, user=User):
+    role_required(user, "reviewer")
+    with db() as conn:
+        add_company_reviewer(conn, code, user["id"], body.reviewer_id)
+    return {"ok": True}
+
+
+@router.put("/companies/{code}")
+def save_company(code: str, body: CompanyDetails, user=User):
+    role_required(user, "reviewer")
+    with db() as conn:
+        update_company(conn, code, user["id"], **body.store_fields())
+    return {"ok": True}
 
 
 class Text(BaseModel):
@@ -46,7 +149,7 @@ def set_session(response, user, request=None):
     raw=secrets.token_urlsafe(32)
     with db() as conn:
         conn.execute("DELETE FROM sessions WHERE expires<=unixepoch()")
-        conn.execute("INSERT INTO sessions VALUES (?,?,unixepoch()+43200)", (token_hash(raw),user["id"]))
+        conn.execute("INSERT INTO sessions (token,account,expires) VALUES (?,?,unixepoch()+43200)", (token_hash(raw),user["id"]))
     response.set_cookie(COOKIE,raw,httponly=True,samesite="strict",max_age=43200,
                         secure=os.getenv("PORTAL_SECURE_COOKIE")=="1" or bool(request and request.url.scheme=="https"))
     return public_account(user)
@@ -79,6 +182,31 @@ def me(user=User):
     return user
 
 
+class RecruitmentGuidePreference(BaseModel):
+    hidden: bool
+
+
+@router.post("/me/recruitment-guide/presentation")
+def recruitment_guide_presentation(request: Request, user=User):
+    with db() as conn:
+        presented = conn.execute("""UPDATE sessions SET recruitment_guide_presented=1
+                                    WHERE token=? AND account=? AND recruitment_guide_presented=0""",
+                                 (token_hash(request.cookies[COOKIE]), user["id"])).rowcount
+        hidden = conn.execute("SELECT 1 FROM recruitment_guide_preferences WHERE account_id=?",
+                              (user["id"],)).fetchone() is not None
+    return {"hidden": hidden, "show_automatically": bool(presented) and not hidden}
+
+
+@router.put("/me/recruitment-guide")
+def save_recruitment_guide_preference(body: RecruitmentGuidePreference, user=User):
+    with db() as conn:
+        if body.hidden:
+            conn.execute("INSERT OR IGNORE INTO recruitment_guide_preferences VALUES (?)", (user["id"],))
+        else:
+            conn.execute("DELETE FROM recruitment_guide_preferences WHERE account_id=?", (user["id"],))
+    return {"hidden": body.hidden}
+
+
 def pdf_bytes(upload):
     data=upload.file.read(20_000_001)
     if len(data)>20_000_000:
@@ -99,6 +227,7 @@ def store_pdf(conn,owner,filename,data,source=None):
     path.write_bytes(data)
     conn.execute("INSERT INTO packages(id,owner,filename,source) VALUES (?,?,?,?)",
                  (ident,owner,os.path.basename(filename or "Resume.pdf"),source))
+    assign_avatar_model(conn, owner)
     return ident
 
 
@@ -244,6 +373,18 @@ def recruitment_workspace(response: Response, user=User):
     return {"user": user, "packages": packages(user), "contacts": contacts(user)}
 
 
+@router.get("/contacts/{ident}/company")
+def contact_company(ident: str, response: Response, user=User):
+    role_required(user, "candidate")
+    response.headers["Cache-Control"] = "private, no-store"
+    with db() as conn:
+        contact = contact_for(conn, ident, user, "accepted")
+        company = conn.execute("SELECT name, website FROM companies WHERE code=?", (contact["company"],)).fetchone()
+        if company is None:
+            return None
+        return {**dict(company), "positions": company_positions(conn, contact["company"])}
+
+
 @router.post("/packages/{ident}/invite")
 def invite(ident: str,user=User):
     role_required(user,"reviewer")
@@ -269,18 +410,18 @@ def respond(ident: str,accept: bool,user=User):
 def messages(ident: str,user=User):
     with db() as conn:
         contact_for(conn,ident,user,"accepted")
-        return [dict(r) for r in conn.execute("""SELECT m.id,a.name,m.sender,m.body,m.created FROM messages m
+        return [dict(r) for r in conn.execute("""SELECT m.id,a.name,m.sender,m.body,m.created,m.evidence_quote FROM messages m
                     JOIN accounts a ON a.id=m.sender WHERE m.contact=? ORDER BY m.id""",(ident,))]
 
 
-def record_message(conn, contact_id, user, text):
+def record_message(conn, contact_id, user, text, *, evidence_quote=None, evidence_id=None):
     text = text.strip()
     if not text:
         raise HTTPException(422, "Enter a message.")
-    cursor = conn.execute("INSERT INTO messages(contact,sender,body) VALUES (?,?,?)",
-                          (contact_id, user["id"], text))
+    cursor = conn.execute("INSERT INTO messages(contact,sender,body,evidence_quote,evidence_id) VALUES (?,?,?,?,?)",
+                          (contact_id, user["id"], text, evidence_quote, evidence_id))
     conn.execute("UPDATE contacts SET activity=CURRENT_TIMESTAMP WHERE id=?", (contact_id,))
-    return dict(conn.execute("SELECT id,sender,body,created FROM messages WHERE id=?",
+    return dict(conn.execute("SELECT id,sender,body,created,evidence_quote FROM messages WHERE id=?",
                              (cursor.lastrowid,)).fetchone())
 
 
@@ -329,8 +470,9 @@ def conversation_history(person_id: str, user=User):
         if not contacts:
             raise HTTPException(404, "Conversation not found.")
         return [dict(row) for row in conn.execute("""
-            SELECT m.id, m.sender, m.body, m.created
+            SELECT m.id, m.sender, m.body, m.created, m.evidence_quote, e.state AS evidence_state
             FROM messages m JOIN contacts c ON c.id=m.contact JOIN packages p ON p.id=c.package
+            LEFT JOIN evidence e ON e.package=c.package AND e.id=m.evidence_id
             WHERE c.status='accepted'
               AND ((c.reviewer=? AND p.owner=?) OR (c.reviewer=? AND p.owner=?))
             ORDER BY m.id
@@ -429,6 +571,43 @@ def accepted_analysis(ident, user):
         return get_package(conn, contact["package"], user)
 
 
+@router.get("/contacts/{ident}/avatar-style")
+def avatar_style(ident: str, user=User):
+    package = accepted_analysis(ident, user)
+    with db() as conn:
+        variant = candidate_avatar_variant(conn, package["owner"])
+    return {"variant": variant}
+
+
+@router.get("/contacts/{ident}/career-model")
+def career_model(ident: str, preview: bool = False, user=User):
+    role_required(user, "reviewer")
+    with db() as conn:
+        contact = contact_for(conn, ident, user, "accepted")
+        package = get_package(conn, contact["package"], user)
+        model_id = assign_avatar_model(conn, contact["owner"])
+
+    candidate = {"id": contact["owner"], "name": contact["candidate_name"], "avatarModelId": model_id}
+    if preview:
+        return {"candidate": candidate}
+
+    sample = sample_model(contact["candidate_name"], package)
+    result = json.loads(package["analysis"]) if package["analysis"] else None
+    analyzed = profile_candidate(result["profile"]["candidate"]) if result else None
+    subtitle = sample["subtitle"] if sample else (analyzed or {}).get("basic_info", {}).get("position")
+    return {
+        "candidate": candidate,
+        "resume": {
+            "id": package["id"],
+            "analysisStatus": package["analysis_status"],
+            "subtitle": subtitle,
+            "displayCards": display_cards(analyzed, sample),
+            "sourcePDF": f"/api/portal/packages/{package['id']}/pdf",
+            "isSample": sample is not None,
+        },
+    }
+
+
 def profile_candidate(candidate):
     """Supply the full Profile contract for older, minimal trial records."""
     basic = candidate.get("basic_info", {})
@@ -486,6 +665,26 @@ def ask_about_analysis(ident: str, body: Text, user=User):
         raise HTTPException(502, str(exc)) from exc
 
 
+@router.post("/contacts/{contact_id}/evidence/{evidence_id}/request")
+def request_evidence(contact_id: str, evidence_id: str, user=User):
+    role_required(user, "reviewer")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        contact = contact_for(conn, contact_id, user, "accepted")
+        item = conn.execute("SELECT label,state FROM evidence WHERE package=? AND id=?",
+                            (contact["package"], evidence_id)).fetchone()
+        if item is None:
+            raise HTTPException(404, "Evidence item not found.")
+        if item["state"] not in {"pending", "resubmit"}:
+            raise HTTPException(409, "This item is no longer awaiting evidence.")
+        record_message(
+            conn, contact_id, user,
+            "Could you please share any supporting evidence for this item, such as a link or a screenshot? I’d appreciate the chance to learn more.",
+            evidence_quote=item["label"], evidence_id=evidence_id,
+        )
+        return {"recipientId": contact["owner"]}
+
+
 def evidence_allowed(conn,package,user):
     row=get_package(conn,package,user)
     if user["role"]=="reviewer" and not conn.execute(
@@ -503,38 +702,84 @@ def evidence(package: str,user=User):
         return [dict(r) for r in rows if not (user["role"]=="candidate" and r["state"] in {"unverifiable","verified"})]
 
 
-@router.post("/packages/{package}/evidence/{ident}")
-def add_evidence(package: str,ident: str,url: str=Form(""),unavailable: bool=Form(False),
-                 image: UploadFile | None=File(None),user=User):
-    role_required(user,"candidate")
-    if sum((bool(url),bool(image),unavailable))!=1:
-        raise HTTPException(422,"Choose one evidence option.")
-    if url and (len(url)>2048 or urlsplit(url).scheme not in {"https","http"} or not urlsplit(url).hostname):
-        raise HTTPException(422,"Enter a valid HTTP or HTTPS link.")
-    data=None
-    if image:
-        data=image.file.read(8_000_001)
-        if len(data)>8_000_000:
-            raise HTTPException(413,"The image exceeds 8 MB.")
+def evidence_upload(url, image, unavailable):
+    if sum((bool(url), bool(image), unavailable)) != 1:
+        raise HTTPException(422, "Choose one evidence option.")
+    if url:
         try:
-            with Image.open(BytesIO(data)) as img:
-                if img.format not in {"PNG","JPEG","WEBP"} or img.width*img.height>16_000_000:
-                    raise ValueError
-                img.verify()
-        except (ValueError,UnidentifiedImageError,OSError,Image.DecompressionBombError) as exc:
-            raise HTTPException(422,"Upload a readable PNG, JPEG, or WebP image.") from exc
+            parsed = urlsplit(url)
+            valid = len(url) <= 2048 and parsed.scheme in {"https", "http"} and parsed.hostname
+        except ValueError:
+            valid = False
+        if not valid:
+            raise HTTPException(422, "Enter a valid HTTP or HTTPS link.")
+    if image is None:
+        return None
+    data = image.file.read(8_000_001)
+    if len(data) > 8_000_000:
+        raise HTTPException(413, "The image exceeds 8 MB.")
+    try:
+        with Image.open(BytesIO(data)) as img:
+            if img.format not in {"PNG", "JPEG", "WEBP"} or img.width * img.height > 16_000_000:
+                raise ValueError
+            img.verify()
+    except (ValueError, UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Upload a readable PNG, JPEG, or WebP image.") from exc
+    return data
+
+
+def save_evidence(conn, package, ident, state, url, data):
+    name = uid() if data else None
+    if name:
+        folder = ROOT / "images"
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_bytes(data)
+    conn.execute("UPDATE evidence SET state=?,url=?,image=? WHERE package=? AND id=?",
+                 (state, url or None, name, package, ident))
+
+
+@router.post("/packages/{package}/evidence/{ident}")
+def add_evidence(package: str, ident: str, url: str=Form(""), unavailable: bool=Form(False),
+                 image: UploadFile | None=File(None), user=User):
+    role_required(user, "candidate")
+    url = url.strip()
+    data = evidence_upload(url, image, unavailable)
     with db() as conn:
-        get_package(conn,package,user)
-        item=conn.execute("SELECT state FROM evidence WHERE package=? AND id=?",(package,ident)).fetchone()
-        if item is None or item["state"] not in {"pending","resubmit","submitted"}:
-            raise HTTPException(409,"This item is closed.")
-        name=uid() if data else None
-        if name:
-            folder=ROOT/"images"; folder.mkdir(exist_ok=True)
-            (folder/name).write_bytes(data)
-        conn.execute("UPDATE evidence SET state=?,url=?,image=? WHERE package=? AND id=?",
-                     ("unverifiable" if unavailable else "submitted",url or None,name,package,ident))
-    return {"ok":True}
+        conn.execute("BEGIN IMMEDIATE")
+        get_package(conn, package, user)
+        item = conn.execute("SELECT state FROM evidence WHERE package=? AND id=?", (package, ident)).fetchone()
+        if item is None or item["state"] not in {"pending", "resubmit", "submitted"}:
+            raise HTTPException(409, "This item is closed.")
+        save_evidence(conn, package, ident, "unverifiable" if unavailable else "submitted", url, data)
+    return {"ok": True}
+
+
+@router.post("/messages/evidence/{message_id}/respond")
+def respond_to_evidence(message_id: int, url: str=Form(""), unavailable: bool=Form(False),
+                        image: UploadFile | None=File(None), user=User):
+    role_required(user, "candidate")
+    url = url.strip()
+    data = evidence_upload(url, image, unavailable)
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        request = conn.execute("""SELECT m.contact, m.evidence_id, m.evidence_quote, c.package, e.state
+            FROM messages m JOIN contacts c ON c.id=m.contact
+            JOIN packages p ON p.id=c.package
+            JOIN evidence e ON e.package=c.package AND e.id=m.evidence_id
+            WHERE m.id=? AND c.status='accepted' AND p.owner=? AND m.sender=c.reviewer""",
+            (message_id, user["id"])).fetchone()
+        if request is None:
+            raise HTTPException(404, "Evidence request not found.")
+        if request["state"] not in {"pending", "resubmit"}:
+            raise HTTPException(409, "This request has already been answered.")
+        state = "unverifiable" if unavailable else "submitted"
+        save_evidence(conn, request["package"], request["evidence_id"], state, url, data)
+        if unavailable:
+            reply = "I’m sorry, I’m unable to provide supporting evidence for this item."
+        else:
+            reply = "I’ve submitted supporting evidence for this item. It’s ready for your review."
+        message = record_message(conn, request["contact"], user, reply, evidence_quote=request["evidence_quote"])
+        return {"state": state, "message": message}
 
 
 @router.get("/packages/{package}/evidence/{ident}/image")

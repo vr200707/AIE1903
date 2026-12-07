@@ -1,0 +1,84 @@
+[
+  {
+    "name": "Sofia Alvarez",
+    "filename": "cv_05_creative_infographic_en.pdf",
+    "avatar": "woman",
+    "subtitle": "UX research & service design",
+    "milestones": [
+      {
+        "date": "2017 – 2018",
+        "title": "Trust in automated transport",
+        "organization": "Madrid Design School",
+        "role": "Research Assistant",
+        "methods": [
+          "Interviews"
+        ],
+        "outcome": "Studied trust in automated transport and coordinated 12 interviews."
+      },
+      {
+        "date": "2018 – 2019",
+        "title": "Public service journeys",
+        "organization": "Public Service Lab",
+        "role": "Service Design Consultant",
+        "methods": [
+          "Journey mapping",
+          "Usability testing"
+        ],
+        "outcome": "Mapped appointment journeys with six municipal teams and tested a low-bandwidth reminder service."
+      },
+      {
+        "date": "2019 – Present",
+        "title": "Accessible transit research",
+        "organization": "Northline Mobility",
+        "role": "Senior UX Researcher",
+        "methods": [
+          "Field research",
+          "Usability testing"
+        ],
+        "outcome": "Led 34 studies across ticketing and accessibility and built a research repository used by seven product squads."
+      }
+    ]
+  },
+  {
+    "name": "Yucheng Lin",
+    "filename": "cv_04_chinese_campus_cn.pdf",
+    "avatar": "man",
+    "subtitle": "Data science & product analytics",
+    "milestones": [
+      {
+        "date": "Dec 2024 – Feb 2025",
+        "title": "Résumé extraction prototype",
+        "organization": "Personal project",
+        "role": "Independent developer",
+        "methods": [
+          "Python",
+          "Regular expressions"
+        ],
+        "outcome": "Extracted education, skills and dates into structured fields for 120 anonymous samples."
+      },
+      {
+        "date": "Mar – Jun 2025",
+        "title": "Campus demand forecasting",
+        "organization": "Course project",
+        "role": "Project lead",
+        "methods": [
+          "Random forests",
+          "Time-series modeling"
+        ],
+        "outcome": "Cleaned 32,000 transaction records and reduced holiday sales forecast error by 18%."
+      },
+      {
+        "date": "Jul – Nov 2025",
+        "title": "Product retention analytics",
+        "organization": "Yunshan Technology",
+        "role": "Data Analysis Intern",
+        "methods": [
+          "Python",
+          "SQL",
+          "Dashboard design"
+        ],
+        "outcome": "Built a retention dashboard spanning six product lines. Weekly reporting time fell from five hours to 40 minutes."
+      }
+    ]
+  }
+]

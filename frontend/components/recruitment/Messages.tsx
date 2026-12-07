@@ -3,9 +3,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { input, outline, pill, portal, type Person } from "@/lib/portal";
 
-type Message = { id: number; sender: string; body: string; created: string };
+import EvidenceReplyDialog, {type EvidenceState, type Message} from "./EvidenceReplyDialog";
 type Conversation = { id: string; name: string; last_message: Message | null };
 const endpoint = "/messages/conversations";
+const evidenceLabels: Record<EvidenceState, string> = {
+  pending: "Awaiting evidence",
+  resubmit: "Needs resubmission",
+  submitted: "Evidence submitted · Awaiting review",
+  verified: "Verified",
+  unverifiable: "Unable to verify",
+};
 
 function messageTime(value: string) {
   return new Date(value.replace(" ", "T") + "Z").toLocaleString("en-GB", {
@@ -20,6 +27,7 @@ function Chat({ conversation, user, onSent }: {
 }) {
   const [messages, setMessages] = useState<Message[]>();
   const [draft, setDraft] = useState("");
+  const [evidenceRequest, setEvidenceRequest] = useState<Message>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const history = useRef<HTMLDivElement>(null);
@@ -49,6 +57,18 @@ function Chat({ conversation, user, onSent }: {
     if (history.current && keepAtBottom.current) history.current.scrollTop = history.current.scrollHeight;
   }, [newest]);
 
+  function addMessage(message: Message, answered?: {request: Message; state: EvidenceState}) {
+    keepAtBottom.current = true;
+    setMessages(current => {
+      const previous = (current ?? []).filter(item => item.id !== message.id);
+      const updated = answered
+        ? previous.map(item => item.id === answered.request.id ? {...item, evidence_state: answered.state} : item)
+        : previous;
+      return [...updated, message].sort((a, b) => a.id - b.id);
+    });
+    onSent(conversation.id, message);
+  }
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.trim() || busy) return;
@@ -56,10 +76,8 @@ function Chat({ conversation, user, onSent }: {
     setError("");
     try {
       const message = await portal<Message>(path, "POST", { text: draft });
-      keepAtBottom.current = true;
-      setMessages(current => [...(current ?? []).filter(item => item.id !== message.id), message].sort((a, b) => a.id - b.id));
+      addMessage(message);
       setDraft("");
-      onSent(conversation.id, message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send your message.");
     } finally {
@@ -78,7 +96,15 @@ function Chat({ conversation, user, onSent }: {
       {messages?.map(message => {
         const mine = message.sender === user.id;
         return <article key={message.id} className={`w-fit max-w-[85%] rounded-2xl px-3 py-2 text-sm ${mine ? "ml-auto bg-accent/15" : "bg-white"}`}>
+          {message.evidence_quote && <blockquote className="mb-2 whitespace-pre-wrap break-words rounded-md border-l-2 border-accent/55 bg-white/70 px-2.5 py-2">
+            <p className="mb-1 text-xs font-semibold text-accent">Supporting evidence</p>
+            <p>{message.evidence_quote}</p>
+          </blockquote>}
           <p className="whitespace-pre-wrap break-words">{message.body}</p>
+          {message.evidence_state && <p className="mt-2 text-xs font-medium text-ink/70">{evidenceLabels[message.evidence_state]}</p>}
+          {user.role==="candidate" && !mine && (message.evidence_state==="pending" || message.evidence_state==="resubmit") &&
+            <button type="button" className="mt-2 rounded-full border border-accent/40 px-3 py-1 text-xs font-semibold text-accent hover:bg-accent/10"
+              onClick={()=>setEvidenceRequest(message)}>Provide evidence</button>}
           <p className="mt-1 text-xs text-ink/65">{mine ? "You" : conversation.name} · {messageTime(message.created)}</p>
         </article>;
       })}
@@ -91,14 +117,23 @@ function Chat({ conversation, user, onSent }: {
         <button className={pill} disabled={busy || !draft.trim()}>Send</button>
       </div>
     </form>
+    {evidenceRequest && <EvidenceReplyDialog request={evidenceRequest}
+      onClose={()=>setEvidenceRequest(undefined)}
+      onReply={(message, state)=>addMessage(message, {request:evidenceRequest, state})}/>}
   </>;
 }
 
-export default function Messages({ user }: { user: Person }) {
+export default function Messages({ user, requestedConversation, onClose }: {
+  user: Person;
+  requestedConversation?: string;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<string>();
+  const [manuallyOpen, setManuallyOpen] = useState(false);
+  const [selection, setSelection] = useState<string | null>();
+  const open = manuallyOpen || !!requestedConversation;
+  const selected = selection === undefined ? requestedConversation : selection;
   const [conversations, setConversations] = useState<Conversation[]>();
   const [error, setError] = useState("");
   const conversation = conversations?.find(item => item.id === selected);
@@ -131,18 +166,20 @@ export default function Messages({ user }: { user: Person }) {
     };
   }, [open]);
 
+  useEffect(() => {
+    if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [open]);
+
   function close() {
     dialog.current?.close();
-    setOpen(false);
-    setSelected(undefined);
+    setManuallyOpen(false);
+    setSelection(undefined);
+    onClose();
     trigger.current?.focus();
   }
 
   return <>
-    <button ref={trigger} type="button" className={outline} onClick={() => {
-      dialog.current?.showModal();
-      setOpen(true);
-    }}>Messages</button>
+    <button ref={trigger} type="button" className={outline} onClick={() => setManuallyOpen(true)}>Messages</button>
     <dialog ref={dialog} aria-labelledby="messages-title" onCancel={event => { event.preventDefault(); close(); }}
       className="fixed inset-0 m-auto h-[min(78dvh,42rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-hidden rounded-2xl border border-ink/15 bg-[#f3f8fc] text-ink shadow-2xl backdrop:bg-ink/50">
       <div className="flex h-full flex-col">
@@ -154,7 +191,7 @@ export default function Messages({ user }: { user: Person }) {
           <nav aria-label="Conversations" className={`min-h-0 overflow-y-auto border-r border-ink/10 p-2 ${conversation ? "hidden sm:block" : ""}`}>
             {error && <p role="alert" className="p-3 text-sm text-rose-900">{error}</p>}
             {!conversations?.length && !error && <p className="p-3 text-sm text-ink/70">{conversations ? "Conversations appear after a contact invitation is accepted." : "Loading conversations…"}</p>}
-            {conversations?.map(item => <button type="button" key={item.id} onClick={() => setSelected(item.id)}
+            {conversations?.map(item => <button type="button" key={item.id} onClick={() => setSelection(item.id)}
               aria-current={selected === item.id ? "true" : undefined}
               className={`mb-1 flex w-full items-start gap-2 rounded-xl p-2.5 text-left hover:bg-ink/5 ${selected === item.id ? "bg-accent/10" : ""}`}>
               <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent/15 text-sm text-accent">{Array.from(item.name.trim())[0]?.toUpperCase()}</span>
@@ -168,7 +205,7 @@ export default function Messages({ user }: { user: Person }) {
           <section aria-label="Selected conversation" className={`min-h-0 min-w-0 flex-col ${conversation ? "flex" : "hidden sm:flex"}`}>
             {open && conversation ? <>
               <div className="flex items-center gap-3 border-b border-ink/10 px-4 py-3">
-                <button type="button" className="text-sm text-accent sm:hidden" onClick={() => setSelected(undefined)}>Back</button>
+                <button type="button" className="text-sm text-accent sm:hidden" onClick={() => setSelection(null)}>Back</button>
                 <h3 className="truncate font-semibold">{conversation.name}</h3>
               </div>
               <Chat key={conversation.id} conversation={conversation} user={user} onSent={(id, message) => {
