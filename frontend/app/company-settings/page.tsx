@@ -4,7 +4,6 @@ import {useCallback,useEffect,useState,type FormEvent} from "react";
 import {CompanyFields,readPositions,type Company} from "@/components/company/CompanyFields";
 import ReviewerPicker, {type ReviewerChoice} from "@/components/company/ReviewerPicker";
 import {Section} from "@/components/Section";
-import Starfield,{HERO_IMAGE} from "@/components/Starfield";
 import {pill,portal} from "@/lib/portal";
 
 type CompanyAccess=Company & {can_manage:boolean;reviewers?:Array<ReviewerChoice & {manager:boolean}>};
@@ -43,7 +42,7 @@ function CompanyEditor({company,refresh}:{company:CompanyAccess;refresh:()=>Prom
     finally{setAdding(false);}
   }
 
-  return <Section title={`Company code · ${company.code}`} collapsible={false}>
+  return <Section title={`Company code, ${company.code}`} collapsible={false}>
     <form className="space-y-3" onSubmit={submit} onInput={()=>setSaved(false)}>
       <CompanyFields company={company} positions={positions} onPositionsChange={setPositions} busy={busy}/>
       {saved&&<p role="status" className="text-sm text-accent">Company information saved.</p>}
@@ -54,7 +53,7 @@ function CompanyEditor({company,refresh}:{company:CompanyAccess;refresh:()=>Prom
       <h2 className="text-lg font-medium">Human Resources team</h2>
       <ul className="space-y-2">{company.reviewers?.map(reviewer=>
         <li key={reviewer.id} className="break-words rounded-lg bg-white/50 p-2 text-sm">
-          {reviewer.name} · {reviewer.email} <span className="text-ink/70">· {reviewer.manager?"Manager":"Reviewer"}</span>
+          {reviewer.name}, {reviewer.email} <span className="text-ink/70">· {reviewer.manager?"Manager":"Reviewer"}</span>
         </li>)}</ul>
       <ReviewerPicker selected={newReviewer} onChange={setNewReviewer} disabled={adding} limit={1}
         searchPath={companyPath+"/reviewer-search"} heading="Add HR staff"
@@ -76,7 +75,6 @@ export default function CompanySettings(){
     void Promise.resolve().then(refresh).catch(e=>setError(e.message));
   },[refresh]);
   return <main className="mx-auto max-w-2xl space-y-5 px-5 py-10 text-ink">
-    <Starfield image={HERO_IMAGE} calm/>
     <h1 className="text-4xl font-semibold">Company settings</h1>
     {error?<p role="alert">{error}</p>:!companies?<p role="status">Loading companies…</p>:
       companies.length===0?<p>You have not joined a company yet.</p>:
@@ -84,8 +82,8 @@ export default function CompanySettings(){
         ?<CompanyEditor key={company.code} company={company} refresh={refresh}/>
         :<Section key={company.code} title={company.name} collapsible={false}>
           <div className="space-y-3">
-            <p>Company code · {company.code}</p>
-            {company.website && <a href={company.website} target="_blank" rel="noreferrer" className="break-all text-accent underline">Company website</a>}
+            <p>Company code, {company.code}</p>
+            {company.website && <a href={company.website} target="_blank" rel="noreferrer" className="break-all text-accent link-btn">Company website</a>}
             {company.positions.map((position,index)=><article key={index}>
               <h2 className="font-semibold">{position.title}</h2><p className="whitespace-pre-wrap">{position.description}</p>
             </article>)}

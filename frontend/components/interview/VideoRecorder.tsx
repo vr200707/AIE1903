@@ -237,17 +237,17 @@ export function VideoRecorder({
     <section className="glass rounded-2xl p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.18em] text-accent">
+          <p className="text-xs uppercase tracking-[0.18em] text-accent">
             Record in the browser
           </p>
-          <p className="mt-1 text-[10px] text-ink/75">
+          <p className="mt-1 text-xs text-ink/75">
             One continuous take — the questions appear on screen as you answer.
           </p>
         </div>
         {(state === "recording" || state === "starting") && (
           <span className="flex items-center gap-1.5 rounded-full border border-rose-300/25 bg-rose-400/10 px-2.5 py-1">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-300" />
-            <span className="font-mono text-[10px] text-rose-800">REC</span>
+            <span className="font-mono text-xs text-rose-800">REC</span>
           </span>
         )}
       </div>
@@ -274,7 +274,7 @@ export function VideoRecorder({
             <span className="h-2.5 w-2.5 rounded-full bg-rose-300" />
             Start recording
           </button>
-          <p className="mt-2 text-center text-[10px] text-ink/75">
+          <p className="mt-2 text-center text-xs text-ink/75">
             Camera and microphone permission is required.
           </p>
         </div>
@@ -293,10 +293,10 @@ export function VideoRecorder({
         <div className="mt-4">
           <div className="rounded-xl border border-ink/[0.08] bg-background/25 px-4 py-4">
             <div className="flex items-center justify-between gap-3">
-              <span className="font-mono text-[10px] text-accent">
+              <span className="font-mono text-xs text-accent">
                 Question {questionIndex + 1} of {questions.length}
               </span>
-              <span className="font-mono text-[10px] tabular-nums text-ink/75">
+              <span className="font-mono text-xs tabular-nums text-ink/75">
                 {formatClock(elapsedSeconds)} / {formatClock(maxSeconds)}
               </span>
             </div>
@@ -304,10 +304,10 @@ export function VideoRecorder({
               {currentQuestion.question}
             </p>
             <div className="mt-4 flex items-center justify-between gap-3">
-              <span className="text-[10px] text-ink/75">
+              <span className="text-xs text-ink/75">
                 Answer out loud, then continue.
               </span>
-              <span className="text-[10px] tabular-nums text-accent">
+              <span className="text-xs tabular-nums text-accent">
                 {formatClock(remainingSeconds)} left
               </span>
             </div>
@@ -375,13 +375,13 @@ export function VideoRecorder({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs text-emerald-800">Recording ready</p>
-              <p className="mt-0.5 truncate text-[10px] text-ink/75">{fileName}</p>
+              <p className="mt-0.5 truncate text-xs text-ink/75">{fileName}</p>
             </div>
             <button
               type="button"
               onClick={removeSubmission}
               disabled={disabled}
-              className="text-[10px] text-ink/75 transition hover:text-rose-800 disabled:cursor-not-allowed disabled:opacity-75"
+              className="text-xs text-ink/75 transition hover:text-rose-800 disabled:cursor-not-allowed disabled:opacity-75"
             >
               Remove
             </button>

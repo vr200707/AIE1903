@@ -18,7 +18,7 @@ export default function Submission({ invitation, refresh }: { invitation: {id: s
       for (const view of ["speaker","screen"] as const) {
         const file=files[view];
         if (!file) continue;
-        const uploaded=await uploadSeminarVideo(invitation.id,view,file,n=>setProgress(`Uploading ${view} · ${n}%`));
+        const uploaded=await uploadSeminarVideo(invitation.id,view,file,n=>setProgress(`Uploading ${view}, ${n}%`));
         setVideos(uploaded.videos);
         setFiles(previous=>({...previous,[view]:undefined}));
       }
@@ -36,10 +36,10 @@ export default function Submission({ invitation, refresh }: { invitation: {id: s
           const pending=files[view];
           return <div key={view} className="flex flex-col gap-3 rounded-xl border border-dashed border-ink/25 bg-white/55 p-5">
             <div>
-              <p className="font-medium">{view==="speaker"?"Speaker recording · Required":"Shared-screen recording · Optional"}</p>
+              <p className="font-medium">{view==="speaker"?"Speaker recording, Required":"Shared-screen recording, Optional"}</p>
               <p className="mt-1 text-xs text-ink/60">{view==="speaker"?"Camera view showing the presenter":"Optional slide or screen-share view"}</p>
             </div>
-            {pending ? <div className="rounded-lg border border-accent/30 px-3 py-2.5 text-sm">{pending.name} · Ready to submit</div> : video ? (
+            {pending ? <div className="rounded-lg border border-accent/30 px-3 py-2.5 text-sm">{pending.name}, Ready to submit</div> : video ? (
               <div className="flex items-center gap-2 rounded-lg border border-accent/30 bg-accent/[0.08] px-3 py-2.5 text-sm">
                 <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-xs text-white">✓</span>
                 <span className="min-w-0 flex-1 truncate font-medium">{video.display_name}</span>
@@ -57,7 +57,7 @@ export default function Submission({ invitation, refresh }: { invitation: {id: s
               <input aria-label={`Upload ${view} recording`} type="file" accept=".mp4,.m4v,.mov,.webm,.mkv" disabled={locked} className="hidden"
                 onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file){setFiles(previous=>({...previous,[view]:file}));if(view==="screen")setOmitScreen(false);}}} />
             </label>
-            {(pending || (view==="screen"&&video)) && <button className="w-fit text-sm underline" disabled={locked} onClick={()=>{setFiles(previous=>{const next={...previous};delete next[view];return next;});if(view==="screen")setOmitScreen(true);}}>Remove {view==="screen"?"screen recording":"selected file"}</button>}
+            {(pending || (view==="screen"&&video)) && <button className="w-fit text-sm link-btn" disabled={locked} onClick={()=>{setFiles(previous=>{const next={...previous};delete next[view];return next;});if(view==="screen")setOmitScreen(true);}}>Remove {view==="screen"?"screen recording":"selected file"}</button>}
           </div>;
         })}</div>
         <p className="mt-3 text-xs text-ink/60">Speaker recording is required. Shared-screen recording is optional. Files are uploaded only when you submit. MP4 with H.264/AAC is recommended for browser playback.</p>

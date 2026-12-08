@@ -40,19 +40,19 @@ function Directory({invites}:{invites:boolean}){
       <Link className={invites?pill:outline} aria-current={invites?"page":undefined} href="/seminar?tab=invitations">Seminar Invitations</Link></nav>
     {(invites?requests.error:error)&&<p role="alert">{invites?requests.error:error}</p>}
     {invites?<>{requests.data?.map(r=><article key={r.id} className="border-b border-ink/20 py-3">
-      <Link className="font-semibold text-accent underline" href={`/requests/${r.id}`}>{r.round_name}</Link>
-      <p>{r.candidate_name} · {r.reviewer_name}</p><p>{r.status.replaceAll("_"," ")} · Your reply: {r.decision||"None"}</p></article>)}
+      <Link className="font-semibold text-accent link-btn" href={`/requests/${r.id}`}>{r.round_name}</Link>
+      <p>{r.candidate_name}, {r.reviewer_name}</p><p>{r.status.replaceAll("_"," ")}, Your reply: {r.decision||"None"}</p></article>)}
       {!requests.data?.length&&<p>{requests.data?"No seminar invitations yet.":"Loading invitations…"}</p>}</>:
     <>{records?.map(r=><article key={r.id} className="border-b border-ink/20 py-3">
-      <Link className="font-semibold text-accent underline" href={`/seminar?session=${r.id}`}>{r.title}</Link>
-      <p>{r.candidate_name} · {r.reviewer_name}</p><p>{sessionLabel(r)} · {r.operator==="manager"?"Manager arranged":"Reviewer arranged"}</p>
+      <Link className="font-semibold text-accent link-btn" href={`/seminar?session=${r.id}`}>{r.title}</Link>
+      <p>{r.candidate_name}, {r.reviewer_name}</p><p>{sessionLabel(r)}, {r.operator==="manager"?"Manager arranged":"Reviewer arranged"}</p>
     </article>)}{!records?.length&&<p>{records?"No seminar records yet.":"Loading records…"}</p>}</>}</>;
 }
 function Workspace(){
   const params=useSearchParams(),id=params.get("session"),contact=params.get("contact");
   if(id)return <SessionWorkspace key={id} id={id} backHref="/seminar"/>;
   return <main className="mx-auto max-w-5xl space-y-5 px-6 py-8 text-ink">{contact?
-    <><Link href="/seminar" className="text-accent underline">Back to seminar records</Link><CreateSeminar contact={contact}/></>:
+    <><Link href="/seminar" className="text-accent link-btn">Back to seminar records</Link><CreateSeminar contact={contact}/></>:
     <Directory invites={params.get("tab")==="invitations"}/>}</main>;
 }
 export default function Page(){return <Suspense><Workspace/></Suspense>;}

@@ -6,7 +6,7 @@ export const stages = ["Studying", "Employed", "Seeking work", "Other"];
 export const pill = "rounded-full bg-ink px-5 py-2 text-sm text-white hover:bg-ink/90 disabled:opacity-40";
 export const outline = "rounded-full border border-ink/20 glass-bg px-4 py-2 text-sm hover:border-accent/50 disabled:opacity-40";
 export const input = "w-full rounded-lg border border-ink/20 bg-white/80 px-3 py-2 text-sm focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20";
-export const card = "space-y-3 rounded-xl border border-ink/15 bg-white/40 p-4";
+export const card = "space-y-3 rounded-xl border border-ink/15 bg-white/40 p-4 transition-all duration-300 hover:-translate-y-1 hover:border-accent/40 hover:shadow-[0_14px_30px_-18px_rgba(22,50,74,0.35)]";
 
 export async function portal<T>(path: string, method="GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const form = body instanceof FormData;

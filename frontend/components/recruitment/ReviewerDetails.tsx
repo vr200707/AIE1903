@@ -14,7 +14,7 @@ export default function ReviewerDetails({id,name,email,company}:{
   return <>
     <button type="button" ref={trigger} aria-haspopup="dialog"
       onClick={()=>dialog.current?.showModal()}
-      className="min-w-0 break-words text-left font-semibold text-accent underline underline-offset-4 hover:text-ink focus-visible:outline-accent">
+      className="min-w-0 break-words text-left font-semibold text-accent link-btn  hover:text-ink focus-visible:outline-accent">
       {name}
     </button>
     <dialog ref={dialog} aria-labelledby={titleId} onClose={()=>trigger.current?.focus()}
@@ -25,13 +25,13 @@ export default function ReviewerDetails({id,name,email,company}:{
       </header>
       <dl className="space-y-3 border-t border-ink/10 pt-4 text-sm">
         <div><dt className="font-medium">Email</dt>
-          <dd className="mt-1 break-all"><a href={mailto} className="text-accent underline">{email}</a></dd>
+          <dd className="mt-1 break-all"><a href={mailto} className="text-accent link-btn">{email}</a></dd>
         </div>
         {company&&<div><dt className="font-medium">Company code</dt>
           <dd className="mt-1 break-words text-ink/75">{company}</dd>
         </div>}
       </dl>
-      <Link href={`/faculty/${id}`} className="text-sm text-accent underline">View faculty profile</Link>
+      <Link href={`/faculty/${id}`} className="text-sm text-accent link-btn">View faculty profile</Link>
       <form method="dialog" className="flex justify-end">
         <button autoFocus className={outline}>Close</button>
       </form>

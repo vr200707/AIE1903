@@ -9,7 +9,7 @@ const endpoint = "/messages/conversations";
 const evidenceLabels: Record<EvidenceState, string> = {
   pending: "Awaiting evidence",
   resubmit: "Needs resubmission",
-  submitted: "Evidence submitted · Awaiting review",
+  submitted: "Evidence submitted, Awaiting review",
   verified: "Verified",
   unverifiable: "Unable to verify",
 };
@@ -115,13 +115,13 @@ function Chat({ conversation, user, onSent }: {
       {messages?.map(message => {
         const mine = message.sender === user.id;
         return <article key={message.id} data-incoming={mine?undefined:message.id} className={`w-fit max-w-[85%] rounded-2xl px-3 py-2 text-sm ${mine ? "ml-auto bg-accent/15" : "bg-white"}`}>
-          {message.evidence_quote && <blockquote className="mb-2 whitespace-pre-wrap break-words rounded-md border-l-2 border-accent/55 bg-white/70 px-2.5 py-2">
+          {message.evidence_quote && <blockquote className="mb-2 whitespace-pre-wrap break-words rounded-md bg-ink/[0.04] px-2.5 py-2">
             <p className="mb-1 text-xs font-semibold text-accent">Supporting evidence</p>
             <p>{message.evidence_quote}</p>
           </blockquote>}
           <p className="whitespace-pre-wrap break-words">{message.body}</p>
           {message.evidence_state && <p className="mt-2 text-xs font-medium text-ink/70">{evidenceLabels[message.evidence_state]}</p>}
-          <p className="mt-1 text-xs text-ink/65">{mine ? "You" : conversation.name} · {messageTime(message.created)}</p>
+          <p className="mt-1 text-xs text-ink/65">{mine ? "You" : conversation.name}, {messageTime(message.created)}</p>
         </article>;
       })}
     </div>
@@ -212,7 +212,7 @@ export default function Messages({ user, requestedConversation, onClose }: {
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2"><strong className="truncate text-sm">{item.name}</strong>
                   {item.unread>0&&<b className="text-xs text-rose-700">{item.unread} new</b>}
-                  {item.last_message && <span className="shrink-0 text-[10px] text-ink/65">{messageTime(item.last_message.created)}</span>}</span>
+                  {item.last_message && <span className="shrink-0 text-xs text-ink/65">{messageTime(item.last_message.created)}</span>}</span>
                 <span className="block truncate text-xs text-ink/70">{item.last_message ? `${item.last_message.sender === user.id ? "You: " : ""}${item.last_message.body}` : "No messages yet"}</span>
               </span>
             </button>)}

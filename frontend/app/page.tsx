@@ -149,15 +149,6 @@ function BackButton({ onClick, label = "Back to home" }: { onClick: () => void; 
   );
 }
 
-const OVERVIEW_STARS = [
-  { left: "11%", top: "26%", size: 2, delay: "0s", dur: "2.4s" },
-  { left: "27%", top: "64%", size: 3, delay: "0.7s", dur: "3.1s" },
-  { left: "46%", top: "20%", size: 2, delay: "1.3s", dur: "2.7s" },
-  { left: "63%", top: "70%", size: 2, delay: "0.4s", dur: "3.4s" },
-  { left: "80%", top: "32%", size: 3, delay: "1.9s", dur: "2.2s" },
-  { left: "91%", top: "58%", size: 1.5, delay: "1.0s", dur: "2.9s" },
-];
-
 function OverviewButton({
   onClick,
   score,
@@ -168,32 +159,12 @@ function OverviewButton({
   return (
     <button
       onClick={onClick}
-      className="starfield-btn group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-accent/35 px-4 py-2 text-sm text-accent"
+      className="starfield-btn group relative inline-flex items-center gap-2 rounded-full border border-accent/35 px-4 py-2 text-sm text-accent"
     >
-      {OVERVIEW_STARS.map((s, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className="sf-star pointer-events-none absolute rounded-full bg-ink"
-          style={{
-            left: s.left,
-            top: s.top,
-            width: s.size,
-            height: s.size,
-            animationDelay: s.delay,
-            animationDuration: s.dur,
-          }}
-        />
-      ))}
-      <span
-        aria-hidden="true"
-        className="sf-shoot pointer-events-none absolute inset-y-0 left-0 w-14 bg-gradient-to-r from-transparent via-accent/45 to-transparent"
-      />
-      <span className="relative z-10" aria-hidden="true">✦</span>
-      <span className="relative z-10">Overview</span>
-      <span className="relative z-10 inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-accent">
+      <span>Overview</span>
+      <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-accent">
         {score != null ? score.toFixed(1) : "—"}
-        <span className="text-[10px] font-normal text-accent">/10</span>
+        <span className="text-xs font-normal text-accent">/10</span>
       </span>
     </button>
   );
@@ -228,7 +199,7 @@ function InterviewButton({ onClick }: { onClick: () => void }) {
 function ScrollHint() {
   return (
     <div className="mt-14 flex flex-col items-center gap-2 text-ink/75">
-      <span className="text-[11px] uppercase tracking-[0.35em]">Scroll</span>
+      <span className="text-xs uppercase tracking-[0.35em]">Scroll</span>
       <svg
         viewBox="0 0 16 16"
         className="h-4 w-4"
@@ -760,7 +731,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
               style={{ animationDelay: "0.05s" }}
             >
               <span className="inline-block text-accent">✦</span>
-              AIE1903 · AI-assisted faculty hiring
+              AIE1903, AI-assisted faculty hiring
               <span className="inline-block text-accent">✦</span>
             </p>
 
@@ -1067,11 +1038,11 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
               </p>
               <p className="mt-1 text-sm text-ink/70">
                 {n(c.basic_info.institution)}
-                {c.basic_info.highest_degree ? ` · ${c.basic_info.highest_degree}` : ""}
+                {c.basic_info.highest_degree ? `, ${c.basic_info.highest_degree}` : ""}
               </p>
             </div>
             {cvImages.length > 0 && (
-              <div className="shrink-0 border-l-0 sm:border-l sm:border-ink/10 sm:pl-5">
+              <div className="shrink-0 sm:border-l-[0.5px] sm:border-ink/15 sm:pl-5">
                 <CvImageGallery images={cvImages} />
               </div>
             )}
@@ -1134,7 +1105,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     <span className="text-ink/75">{n(ed.field)}</span>
                   </div>
                   <p className="mt-1 text-sm text-ink/75">
-                    {n(ed.institution)} · Advisor: {n(ed.advisor)}
+                    {n(ed.institution)}, Advisor: {n(ed.advisor)}
                   </p>
                   <p className="text-sm text-ink/75">
                     {dateRange(ed.start_date, ed.end_date)}
@@ -1232,7 +1203,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-ink/75">
-                    Funder: {n(f.funder)} · {dateRange(f.start_date, f.end_date)}
+                    Funder: {n(f.funder)}, {dateRange(f.start_date, f.end_date)}
                   </p>
                   {f.amount != null && (
                     <p className="text-sm text-ink/75">
@@ -1283,7 +1254,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                         href={p.code_repository}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-accent hover:underline"
+                        className="text-accent link-btn"
                       >
                         Code repository ↗
                       </a>
@@ -1381,7 +1352,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
           {qaError && <p className="mt-3 text-sm text-rose-800">{qaError}</p>}
 
           {qaResult && (
-            <div className="mt-4 border-l-2 border-accent/40 pl-4">
+            <div className="mt-4 rounded-lg bg-ink/[0.04] p-4">
               <div className="flex items-center gap-2">
                 <span className="font-medium">Answer</span>
                 <span className="rounded bg-ink/10 px-1.5 py-0.5 text-xs text-ink/75">

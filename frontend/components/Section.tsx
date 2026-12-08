@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 
 // 模块装饰图：AI 生成的暗色线稿，融进玻璃卡片右上角
 export function sectionArt(prompt: string): string {
@@ -38,14 +38,16 @@ export function Section({
   return (
     <section
       id={id}
-      className={`glass rounded-2xl transition-all duration-300 hover:bg-ink/[0.08] hover:shadow-[0_22px_44px_-26px_rgba(22, 50, 74,0.42)] ${className}`}
+      data-reveal
+      style={{ "--reveal-delay": `${delay * 1000}ms` } as CSSProperties}
+      className={`glass rounded-2xl hover:bg-ink/[0.08] ${className}`}
     >
       {art && open && (
         <img
           src={art}
           alt=""
           aria-hidden="true"
-          className="animate-drift-in pointer-events-none absolute right-4 top-4 h-24 w-24 rounded-2xl object-cover opacity-40 mix-blend-luminosity"
+          className="pointer-events-none absolute right-4 top-4 h-24 w-24 rounded-2xl object-cover opacity-40 mix-blend-luminosity"
           style={{
             maskImage:
               "radial-gradient(circle at 62% 38%, #000 30%, rgba(0,0,0,0.35) 58%, transparent 78%)",
@@ -89,8 +91,7 @@ export function Section({
         {open && (
           <div
             id={`section-${title.replace(/\W+/g, "-").toLowerCase()}`}
-            className="animate-pop p-7 pt-6"
-            style={{ animationDelay: `${delay}s` }}
+            className="p-7 pt-6"
           >
             {children}
           </div>

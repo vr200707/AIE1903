@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import Starfield, { HERO_IMAGE } from "@/components/Starfield";
+import SignInBear from "@/components/SignInBear";
 import {CompanyFields,readPositions,type Position} from "@/components/company/CompanyFields";
 import ReviewerPicker, {type ReviewerChoice} from "@/components/company/ReviewerPicker";
 import { Section } from "@/components/Section";
@@ -52,8 +53,32 @@ export default function SignIn() {
     finally {setBusy(false);}
   }
 
-  return <main className="mx-auto max-w-xl space-y-5 px-5 py-12 text-ink">
+  return <main className="relative text-ink lg:grid lg:grid-cols-2">
     <Starfield image={HERO_IMAGE} calm />
+
+    {/* 左侧：北极熊展示区。桌面端整屏 sticky 占满左半幅，移动端折叠为顶部横幅 */}
+    <section className="relative flex h-44 items-center justify-center overflow-hidden border-b border-ink/10 lg:sticky lg:top-0 lg:h-screen lg:border-b-0 lg:border-r lg:border-ink/10">
+      {/* 冰川蓝纵深渐变，与右侧表单区拉开层次 */}
+      <div className="pointer-events-none absolute inset-0" style={{
+        background: "linear-gradient(165deg, rgba(40,101,127,0.10) 0%, rgba(107,163,191,0.14) 45%, rgba(31,88,113,0.20) 100%)",
+      }} />
+      {/* 冰面反光光斑 */}
+      <div className="pointer-events-none absolute inset-0" style={{
+        background: "radial-gradient(40% 34% at 26% 20%, rgba(255,255,255,0.40) 0%, transparent 70%), radial-gradient(30% 26% at 82% 78%, rgba(255,255,255,0.22) 0%, transparent 70%)",
+      }} />
+      <div className="relative flex h-full w-full max-w-md flex-col items-center justify-center gap-2 px-6 lg:gap-7">
+        <p className="text-sm font-semibold uppercase tracking-[0.32em] text-accent">AIE1903</p>
+        <SignInBear className="h-32 w-auto drop-shadow-2xl lg:h-[min(50vh,28rem)] lg:w-auto" />
+        <div className="hidden text-center lg:block">
+          <h2 className="font-display text-2xl font-medium tracking-tight text-ink">Your polar hiring companion</h2>
+          <p className="mt-2 text-sm leading-6 text-ink/70">Calm, sharp and always watching — sign in to continue your recruitment journey.</p>
+        </div>
+      </div>
+    </section>
+
+    {/* 右侧：登录 / 注册表单，垂直居中 */}
+    <section className="relative flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
+     <div className="w-full max-w-xl space-y-5">
     <header><p className="text-sm text-accent">AIE1903</p><h1 className="text-4xl font-semibold">Recruitment</h1></header>
     <fieldset className="glass-bg grid grid-cols-2 gap-1 rounded-xl border border-ink/15 p-1 sm:grid-cols-4" disabled={busy}>
       <legend className="sr-only">Sign-in and registration</legend>
@@ -102,5 +127,7 @@ export default function SignIn() {
         </div>
       </form>
     </Section>}
+     </div>
+    </section>
   </main>;
 }

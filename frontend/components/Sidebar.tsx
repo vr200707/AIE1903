@@ -29,7 +29,7 @@ const AVATAR_IMAGE_URL = `https://trae-api-cn.mchost.guru/api/ide/v1/text_to_ima
 function BrandAvatar() {
   const [failed, setFailed] = useState(false);
   return (
-    <span className="relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-accent/15 ring-1 ring-accent/25">
+    <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-accent/15 ring-1 ring-accent/25">
       {failed ? (
         <svg viewBox="0 0 32 32" className="h-full w-full" role="img" aria-label="Candidate avatar">
           <rect width="32" height="32" fill="rgba(40,101,127,0.14)" />
@@ -64,13 +64,13 @@ export default function Sidebar({ user }: { user: Person }) {
     {href:"/manager/email",label:"Email settings",icon:<Mail size={17}/>},
   ] : reviewer ? [...NAV, {href:`/faculty/${user.id}`,label:"My reviewer profile",icon:<University size={17}/>}]:[...NAV.slice(0,2),{href:"/faculty",label:"Reviewer directory",icon:<ContactRound size={17}/>}];
   const brand = (
-    <Link href={manager?"/manager":"/recruitment"} className="flex items-center gap-2.5 px-2">
+    <Link href={manager?"/manager":"/recruitment"} className="flex items-center gap-3 px-2">
       <BrandAvatar />
       <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-ink">
+        <span className="block truncate text-base font-semibold text-ink">
           {manager ? "Seminar Manager" : reviewer ? "Reviewer" : "Candidate"}
         </span>
-        <span className="block truncate text-xs text-ink/75">AIE1903 · v3.0</span>
+        <span className="mt-0.5 block truncate text-sm text-ink/70">AIE1903, v3.0</span>
       </span>
     </Link>
   );
@@ -84,10 +84,10 @@ export default function Sidebar({ user }: { user: Person }) {
           {entries.map(e=><option key={e.href} value={e.href}>{e.label}</option>)}</select>
       </nav>
     <aside className="sticky top-0 z-20 hidden h-screen w-[220px] shrink-0 flex-col border-r border-ink/[0.07] bg-ink/[0.03] px-4 py-6 backdrop-blur-2xl lg:flex">
-      <div className="mb-9">{brand}</div>
+      <div className="mb-10">{brand}</div>
 
       {/* 导航 */}
-      <nav className="flex flex-col gap-1">
+      <nav className="flex flex-col gap-1.5">
         {entries.map((item) => {
           const active =
             item.href === "/"
@@ -97,7 +97,7 @@ export default function Sidebar({ user }: { user: Person }) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-200 ${
+              className={`flex items-center gap-3 rounded-lg px-3 py-3 text-sm transition duration-200 active:scale-[0.97] ${
                 active
                   ? "bg-ink/[0.08] text-ink"
                   : "text-ink/75 hover:bg-ink/[0.05] hover:text-ink/80"

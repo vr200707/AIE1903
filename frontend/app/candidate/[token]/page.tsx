@@ -45,7 +45,7 @@ function OrbitLoader({ small = false }: { small?: boolean }) {
     >
       <span className="absolute inset-0 animate-ring-spin rounded-full border border-accent/25 border-t-accent" />
       <span className="absolute inset-[18%] animate-ring-spin-rev rounded-full border border-sky-300/20 border-b-sky-300/80" />
-      <span className={`${small ? "text-[9px]" : "text-xl"} text-accent`}>✦</span>
+      <span className={`${small ? "text-xs" : "text-xl"} text-accent`}>✦</span>
     </span>
   );
 }
@@ -319,7 +319,7 @@ export default function CandidatePage() {
       <Starfield />
       <main className="relative mx-auto max-w-[1180px] px-5 py-8 sm:px-8 lg:py-12">
         <header className="animate-fade-in-up">
-          <p className="text-[11px] uppercase tracking-[0.36em] text-accent">
+          <p className="text-xs uppercase tracking-[0.36em] text-accent">
             Candidate interview
           </p>
           <h1 className="mt-3 max-w-3xl font-display text-4xl leading-[1.06] text-ink sm:text-5xl">
@@ -359,7 +359,7 @@ export default function CandidatePage() {
         {phase === "ready" && (
           <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(300px,0.9fr)]">
             <section className="glass rounded-2xl p-5 sm:p-7">
-              <p className="text-[11px] uppercase tracking-[0.22em] text-accent">
+              <p className="text-xs uppercase tracking-[0.22em] text-accent">
                 Your questions
               </p>
               <h2 className="mt-2 font-display text-3xl text-ink/90">
@@ -372,10 +372,10 @@ export default function CandidatePage() {
                     className="rounded-xl border border-ink/[0.07] bg-ink/[0.025] px-4 py-3.5"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <span className="font-mono text-[10px] text-accent">
+                      <span className="font-mono text-xs text-accent">
                         Question {index + 1}
                       </span>
-                      <span className="text-[10px] text-ink/75">
+                      <span className="text-xs text-ink/75">
                         ~{question.answer_seconds}s
                       </span>
                     </div>
@@ -401,7 +401,7 @@ export default function CandidatePage() {
               />
 
               <section className="glass rounded-2xl p-5">
-                <p className="text-[11px] uppercase tracking-[0.18em] text-ink/75">
+                <p className="text-xs uppercase tracking-[0.18em] text-ink/75">
                   Upload a file instead
                 </p>
                 <label className="mt-3 block cursor-pointer rounded-xl border border-dashed border-ink/15 bg-background/15 px-4 py-6 text-center transition hover:border-accent/35 hover:bg-accent/[0.03]">
@@ -415,12 +415,12 @@ export default function CandidatePage() {
                   <span className="block text-sm text-ink/75">
                     {selectedFile ? selectedFile.name : "Choose a video file"}
                   </span>
-                  <span className="mt-1 block text-[10px] text-ink/75">
-                    MP4, MOV, WebM, M4V, or MKV · up to 500 MB
+                  <span className="mt-1 block text-xs text-ink/75">
+                    MP4, MOV, WebM, M4V, or MKV, up to 500 MB
                   </span>
                 </label>
                 {selectedFile && (
-                  <p className="mt-2 text-[10px] text-ink/75">
+                  <p className="mt-2 text-xs text-ink/75">
                     {formatFileSize(selectedFile.size)}
                   </p>
                 )}
@@ -428,11 +428,11 @@ export default function CandidatePage() {
 
               <section className="glass rounded-2xl p-5">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-[11px] uppercase tracking-[0.18em] text-ink/75">
+                  <p className="text-xs uppercase tracking-[0.18em] text-ink/75">
                     Answered questions
                   </p>
                   <span
-                    className={`rounded-full border px-2.5 py-1 font-mono text-[10px] tabular-nums ${
+                    className={`rounded-full border px-2.5 py-1 font-mono text-xs tabular-nums ${
                       unconfirmed.length === 0
                         ? "border-emerald-300/25 bg-emerald-400/10 text-emerald-800"
                         : "border-ink/10 bg-background/20 text-ink/75"
@@ -472,7 +472,7 @@ export default function CandidatePage() {
                   })}
                 </div>
                 {unconfirmed.length === 0 && (
-                  <p className="mt-3 text-[10px] text-emerald-800">
+                  <p className="mt-3 text-xs text-emerald-800">
                     All questions confirmed — submit your recording.
                   </p>
                 )}
@@ -501,7 +501,7 @@ export default function CandidatePage() {
                         <p className="truncate text-xs text-ink/75">
                           {selectedFile.name}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-ink/75">
+                        <p className="mt-0.5 text-xs text-ink/75">
                           {formatFileSize(selectedFile.size)}
                         </p>
                       </div>

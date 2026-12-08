@@ -36,7 +36,7 @@ export default function ContactCompany({contactId}:{contactId:string}){
         company===null?<p className="text-sm">This Reviewer hasn’t linked a company yet.</p>:<>
           <h3 className="font-semibold">{company.name}</h3>
           {company.website&&/^https?:\/\//i.test(company.website)&&
-            <a href={company.website} target="_blank" rel="noreferrer" className="text-sm text-accent underline">Company website <span aria-hidden="true">↗</span></a>}
+            <a href={company.website} target="_blank" rel="noreferrer" className="text-sm text-accent link-btn">Company website <span aria-hidden="true">↗</span></a>}
           <div className="space-y-2 border-t border-ink/10 pt-3">
             <h4 className="text-sm font-semibold">Hiring positions</h4>
             {company.positions.length?company.positions.map((position,index)=>

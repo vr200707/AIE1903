@@ -68,7 +68,7 @@ export default function EvidenceReplyDialog({request, onClose, onReply}: {
         <h2 id={titleId} className="text-lg font-semibold">Provide supporting evidence</h2>
         <button type="button" disabled={busy} onClick={onClose} className={outline}>Close</button>
       </div>
-      <blockquote className="mt-4 max-h-32 overflow-y-auto break-words border-l-2 border-accent/45 bg-white/65 px-3 py-2 text-sm">
+      <blockquote className="mt-4 max-h-32 overflow-y-auto break-words rounded-lg bg-ink/[0.04] px-3 py-2 text-sm">
         {request.evidence_quote}
       </blockquote>
       <form className="mt-4 space-y-4" onSubmit={sendEvidence}>

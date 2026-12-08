@@ -5,14 +5,14 @@ import type { AnalysisProgress } from "@/lib/types";
 
 /** 分析过程脚本：按节奏逐条吐出的 AI 思考流 */
 const SCRIPT: { label: string; detail: string }[] = [
-  { label: "Reading uploaded documents", detail: "CV · cover letter · research & teaching statement" },
+  { label: "Reading uploaded documents", detail: "CV, cover letter, research & teaching statement" },
   { label: "Segmenting document structure", detail: "4 files, 27 pages detected" },
-  { label: "Extracting identity and affiliation", detail: "name · position · institution" },
+  { label: "Extracting identity and affiliation", detail: "name, position, institution" },
   { label: "Parsing education and employment history", detail: "6 timeline entries resolved" },
   { label: "Collecting publications and venues", detail: "peer-review stage and indexing matched" },
-  { label: "Verifying claims against public sources", detail: "institutional page · publisher page" },
+  { label: "Verifying claims against public sources", detail: "institutional page, publisher page" },
   { label: "Cross-checking conflicts", detail: "graduation year flagged, needs human review" },
-  { label: "Scoring evaluation dimensions", detail: "research · teaching · fit · standing" },
+  { label: "Scoring evaluation dimensions", detail: "research, teaching, fit, standing" },
 ];
 
 const REVEAL_MS = 1500;
@@ -39,15 +39,15 @@ function backendProgressValue(p: AnalysisProgress): number {
 function backendProgressLabel(p: AnalysisProgress): string {
   switch (p.stage) {
     case "queued":
-      return "Queued · waiting for a worker…";
+      return "Queued, waiting for a worker…";
     case "parsing":
       return "Parsing documents…";
     case "extracting":
       return "Extracting profile…";
     case "verifying_publications":
-      return `Verifying publications · ${p.done}/${p.total}`;
+      return `Verifying publications, ${p.done}/${p.total}`;
     case "verifying_web_claims":
-      return `Verifying web claims · ${p.done}/${p.total}`;
+      return `Verifying web claims, ${p.done}/${p.total}`;
     default:
       return "Working…";
   }
@@ -125,15 +125,7 @@ function DocPage({ active, rows = 14 }: { active: boolean; rows?: number }) {
           />
         ))}
       </div>
-      {active && (
-        <div
-          className="animate-scan pointer-events-none absolute inset-x-0 h-14"
-          style={{
-            background:
-              "linear-gradient(to bottom, transparent, rgba(63, 127, 158,0.16) 55%, rgba(181, 165, 78,0.7))",
-          }}
-        />
-      )}
+
     </div>
   );
 }
@@ -186,7 +178,7 @@ export default function AnalyzingStage({
     : "Analysis progress";
 
   return (
-    <div className="animate-collapse mx-auto w-full max-w-6xl">
+    <div className="animate-reveal mx-auto w-full max-w-6xl">
       {/* 顶部：动态进度条 */}
       <div className="mb-5">
         <div className="mb-2 flex items-center justify-between text-xs">
@@ -201,10 +193,7 @@ export default function AnalyzingStage({
           <div
             className="progress-fill relative h-full rounded-full"
             style={{ width: progress > 0 ? `${Math.max(progress * 100, 3)}%` : "0%" }}
-          >
-            <span className="progress-dots pointer-events-none absolute inset-0 rounded-full" />
-            <span className="progress-shine pointer-events-none absolute inset-0 rounded-full" />
-          </div>
+          />
         </div>
       </div>
 
@@ -236,7 +225,7 @@ export default function AnalyzingStage({
               (f, i) => (
                 <span
                   key={f}
-                  className="rounded-full border px-2.5 py-1 text-[11px] transition-colors duration-500"
+                  className="rounded-full border px-2.5 py-1 text-xs transition-colors duration-500"
                   style={{
                     borderColor: i < Math.min(step + 1, 4) ? "rgba(63, 127, 158,0.45)" : "rgba(22, 50, 74,0.14)",
                     color: i < Math.min(step + 1, 4) ? "#1f5871" : "#465f73",
@@ -263,7 +252,7 @@ export default function AnalyzingStage({
 
           {phase && (
             <p className="mb-3 rounded-lg border border-accent/25 bg-accent/[0.07] px-3 py-2 text-xs text-accent">
-              backend · {phase}
+              backend, {phase}
             </p>
           )}
 

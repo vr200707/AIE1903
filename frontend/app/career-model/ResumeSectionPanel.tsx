@@ -4,8 +4,7 @@ const sourceLink = "inline-flex w-fit items-center gap-1.5 rounded-full border b
 
 export default function ResumeSectionPanel({section, sourcePDF}: {section: ResumeSection; sourcePDF: string}) {
   return (
-    <article data-resume-panel className="relative z-20 mx-6 mb-5 flex min-h-0 flex-col border-l border-[#f3d79d]/40 py-2 pl-5 font-serif lg:absolute lg:inset-y-12 lg:right-[5%] lg:mx-0 lg:mb-0 lg:w-[34%] lg:pl-6">
-      <span aria-hidden="true" className="absolute -left-[5px] top-[13px] h-2.5 w-2.5 rounded-full bg-[#f5d99f] shadow-[0_0_15px_#f4d4a0]"/>
+    <article data-resume-panel className="relative z-20 mx-6 mb-5 flex min-h-0 flex-col py-2 pl-5 font-serif lg:absolute lg:inset-y-12 lg:right-[5%] lg:mx-0 lg:mb-0 lg:w-[34%] lg:pl-6">
       <h2 aria-live="polite" className="mb-4 shrink-0 text-[clamp(1.75rem,2.8vw,3.25rem)] font-medium leading-[1.06] tracking-[-.027em] text-[#fff6e5]">
         {section.title}
       </h2>
@@ -29,11 +28,11 @@ export default function ResumeSectionPanel({section, sourcePDF}: {section: Resum
                 <div key={index} className="space-y-2 border-t border-[#efd8ae]/15 py-3 text-sm leading-relaxed text-[#f2e6d2]">
                   {entry.title && entry.title !== item.title && <p className="font-semibold">{entry.title}</p>}
                   {(entry.date || entry.organization) &&
-                    <p className="font-medium text-[#ecd5af]">{[entry.date, entry.organization].filter(Boolean).join(" · ")}</p>}
+                    <p className="font-medium text-[#ecd5af]">{[entry.date, entry.organization].filter(Boolean).join(", ")}</p>}
                   {entry.paragraphs.map(text => <p key={text} className="break-words">{text}</p>)}
                   <div className="flex flex-wrap gap-2 pt-1">
                     <a href={sourcePDF + (entry.sourcePage ? `#page=${entry.sourcePage}` : "")} target="_blank" rel="noreferrer" className={sourceLink}>
-                      {entry.sourcePage ? `CV · Page ${entry.sourcePage}` : "Open CV"} <span aria-hidden="true">↗</span>
+                      {entry.sourcePage ? `CV, Page ${entry.sourcePage}` : "Open CV"} <span aria-hidden="true">↗</span>
                     </a>
                     {entry.links.map(link => <a key={link.url} href={link.url} target="_blank" rel="noreferrer" className={sourceLink}>
                       {link.label} <span aria-hidden="true">↗</span>

@@ -40,7 +40,7 @@ export default function ReviewerPicker({selected,onChange,disabled,searchPath="/
         matches.length ? matches.map(reviewer=><button key={reviewer.id} type="button"
           className="block w-full break-words rounded-lg border border-ink/15 bg-white/60 px-3 py-2 text-left text-sm hover:border-accent"
           onClick={()=>{onChange([...selected,reviewer]);setQuery("");}}>
-          {reviewer.name} · {reviewer.email}
+          {reviewer.name}, {reviewer.email}
         </button>) : <p className="text-sm">No matching Reviewers.</p>}
     </div>}
   </fieldset>;

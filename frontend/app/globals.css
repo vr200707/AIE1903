@@ -1,35 +1,38 @@
 @import "tailwindcss";
+@import "@radix-ui/colors/sky.css";
+@import "@radix-ui/colors/slate.css";
 
-.coord { max-width: 68rem; padding: 2rem 1.5rem 4rem; margin: auto; color: #183741; overflow-wrap: anywhere; }
+.coord { max-width: 72rem; padding: 2rem 1.5rem 4rem; margin: auto; color: var(--sky-12); overflow-wrap: anywhere; }
 .coord > * + *, .coord section > * + *, .coord form > * + * { margin-top: 0.85rem; }
-.coord header { padding-bottom: 1rem; border-bottom: 2px solid #387567; }
-.coord header small { color: #38695e; font-weight: 600; }
-.coord h1 { font-size: 2rem; font-weight: 620; }
-.coord h2 { font-size: 1.15rem; font-weight: 620; }
-.coord h3, .coord legend { font-size: 0.95rem; font-weight: 600; }
-.coord article { padding: 1rem 0; border-top: 1px solid #bfced0; }
+.coord header { padding-bottom: 0.75rem; border-bottom: none; }
+.coord header small { color: var(--accent); font-weight: 600; font-size: 14px; letter-spacing: 0.02em; text-transform: uppercase; }
+.coord h1 { font-size: 36px; font-weight: 600; line-height: 1.1; }
+.coord h2 { font-size: 20px; font-weight: 600; }
+.coord h3, .coord legend { font-size: 14px; font-weight: 600; }
+.coord article, .coord > section { padding: 1rem; border: 0.5px solid var(--slate-6); border-radius: 12px; background: rgba(255, 255, 255, 0.4); }
 .coord article > * + * { margin-top: 0.4rem; }
-.coord a { color: #16636b; text-decoration: underline; text-underline-offset: 2px; }
-.coord input:not([type=checkbox]):not([type=radio]), .coord select { display: block; width: 100%; max-width: 32rem; min-height: 2.5rem; padding: .4rem .65rem; background: #fff; border: 1px solid #afc0bf; border-radius: 4px; }
+.coord a { color: var(--accent); text-decoration: none; }
+.coord a:hover { color: var(--sky-12); }
+.coord input:not([type=checkbox]):not([type=radio]), .coord select { display: block; width: 100%; max-width: 32rem; min-height: 2.5rem; padding: .4rem .65rem; background: var(--slate-1); border: 0.5px solid var(--slate-6); border-radius: 8px; }
 .coord form { padding: 1rem 0; }
-.coord button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.3rem; padding: .4rem .85rem; border-radius: 4px; background: #285950; color: white; font-size: .9rem; }
+.coord button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.3rem; padding: .4rem 1rem; border-radius: 999px; background: var(--accent); color: white; font-size: 14px; }
 .coord button:disabled { opacity: .48; }
-.coord summary { cursor: pointer; color: #255e62; padding: .35rem 0; }
+.coord summary { cursor: pointer; color: var(--accent); padding: .35rem 0; }
 .coord-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: 1rem; }
 .coord-actions, .coord-row { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .coord-actions select { width: auto; max-width: 100%; }
 .coord-row { justify-content: space-between; }
-.coord-state { font-size: .82rem; font-weight: 600; color: #684b25; }
+.coord-state { font-size: 12px; font-weight: 600; color: var(--ink-muted); }
 .coord-slots { display: grid; grid-template-columns: repeat(auto-fill,minmax(6.5rem,1fr)); gap: .4rem; margin-top: .6rem; }
-.coord-slots label { padding: .35rem; border-bottom: 1px solid #bdcccb; }
-.coord input[type=checkbox], .coord input[type=radio] { accent-color: #285950; }
-.coord-pool { max-height: 13rem; overflow-y: auto; border-bottom: 1px solid #bfced0; }
+.coord-slots label { padding: .35rem; border-bottom: 0.5px solid var(--slate-6); }
+.coord input[type=checkbox], .coord input[type=radio] { accent-color: var(--accent); }
+.coord-pool { max-height: 13rem; overflow-y: auto; border-bottom: 0.5px solid var(--slate-6); }
 .coord-pool label { display: flex; gap: .6rem; padding: .45rem; align-items: baseline; }
-.coord-pool small,.coord-tracker small { display: block; color: #46615f; }
+.coord-pool small,.coord-tracker small { display: block; color: var(--slate-11); }
 .coord-scroll { overflow-x: auto; }
-.coord-tracker { width: 100%; min-width: 49rem; border-collapse: collapse; font-size: .875rem; }
-.coord-tracker th,.coord-tracker td { text-align: left; padding: .55rem; border-bottom: 1px solid #bfced0; vertical-align: top; }
-.coord-tracker thead { background: #e3eeea; }
+.coord-tracker { width: 100%; min-width: 49rem; border-collapse: collapse; font-size: 14px; }
+.coord-tracker th,.coord-tracker td { text-align: left; padding: .55rem; border-bottom: 0.5px solid var(--slate-6); vertical-align: top; }
+.coord-tracker thead { background: var(--sky-3); }
 .coord-tracker thead th { overflow-wrap: normal; }
 .coord-tracker td:nth-child(3) { max-width: 17rem; }
 .coord-tracker select { min-width: 16rem; }
@@ -37,18 +40,18 @@
 .coord button { gap: .35rem; }
 
 :root {
-  --background: #d7e5ed;
-  --foreground: #16324a;
-  --ink-muted: #3d5a70;
+  /* Radix UI Colors：Sky（冰川蓝强调）+ Slate（蓝灰中性）语义映射 */
+  --background: var(--sky-2);
+  --foreground: var(--sky-12);
+  --ink-muted: var(--slate-11);
+  --accent: var(--sky-11);
+  --accent-soft: var(--sky-7);
+  --accent-deep: var(--sky-12);
+  --cool: var(--slate-10);
   --font-geist-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
   --font-geist-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo,
     monospace;
-  /* 强调色：冰蓝（冰川透出的蓝） */
-  --accent: #28657f;
-  --accent-soft: #6ba3bf;
-  --accent-deep: #1f5871;
-  --cool: #3d5a70;
 }
 
 @theme inline {
@@ -67,15 +70,15 @@
     "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
-/* 字号重映射：整体再放大一档，保证投影/后排可读 */
+/* 字号收敛为四档 12/14/16/20，层级靠字重、颜色与间距区分 */
 @theme {
-  --text-xs: 14px/19px;
-  --text-sm: 16px/23px;
-  --text-base: 18px/26px;
-  --text-lg: 20px/28px;
-  --text-xl: 24px/31px;
-  --text-2xl: 31px/38px;
-  --text-3xl: 38px/46px;
+  --text-xs: 12px/16px;
+  --text-sm: 14px/20px;
+  --text-base: 16px/24px;
+  --text-lg: 16px/24px;
+  --text-xl: 20px/28px;
+  --text-2xl: 20px/28px;
+  --text-3xl: 20px/28px;
 }
 
 body {
@@ -84,113 +87,101 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
-/* 玻璃面板：冰川蓝磨砂 + 细亮边 + 内高光。
-   不依赖 backdrop-filter（构建时会被 CSS 压缩器丢弃），无 blur 也成立。 */
+/* 玻璃面板：冰川蓝磨砂 + 0.5px 细亮边 + 极轻阴影（Radix Sky/Slate） */
 .glass {
   position: relative;
   background: linear-gradient(
     158deg,
-    rgba(255, 255, 255, 0.5) 0%,
-    rgba(228, 239, 247, 0.38) 45%,
-    rgba(210, 227, 239, 0.3) 100%
+    color-mix(in srgb, var(--slate-1) 72%, transparent) 0%,
+    color-mix(in srgb, var(--sky-2) 60%, transparent) 48%,
+    color-mix(in srgb, var(--sky-3) 48%, transparent) 100%
   );
-  border: 1px solid rgba(22, 50, 74, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 18px 40px -28px rgba(22, 50, 74, 0.4);
-  backdrop-filter: blur(20px) saturate(120%);
-  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  border: 0.5px solid var(--slate-6);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--slate-12) 5%, transparent);
+  transition:
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 250ms ease-out,
+    box-shadow 300ms ease-out;
+}
+.glass:hover {
+  transform: translateY(-3px);
+  border-color: var(--sky-7);
+  box-shadow: 0 14px 30px -18px color-mix(in srgb, var(--sky-12) 20%, transparent);
 }
 
 /* 仅玻璃背景（不带边框），供 seminar 等已自带 border 的卡片复用 */
 .glass-bg {
   background: linear-gradient(
     158deg,
-    rgba(255, 255, 255, 0.5) 0%,
-    rgba(228, 239, 247, 0.38) 45%,
-    rgba(210, 227, 239, 0.3) 100%
+    color-mix(in srgb, var(--slate-1) 72%, transparent) 0%,
+    color-mix(in srgb, var(--sky-2) 60%, transparent) 48%,
+    color-mix(in srgb, var(--sky-3) 48%, transparent) 100%
   );
-  backdrop-filter: blur(16px) saturate(115%);
-  -webkit-backdrop-filter: blur(16px) saturate(115%);
 }
 
 /* ---------- 进场动效 ---------- */
 
-/* 基础渐显 */
+/* 链接按钮：统一的下划线替代样式（胶囊边框，颜色/字号由 text-* 类控制） */
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.75rem;
+  border: 0.5px solid var(--slate-6);
+  border-radius: 999px;
+  text-decoration: none;
+  transition: border-color 250ms ease-out, color 250ms ease-out;
+}
+.link-btn:hover {
+  border-color: var(--sky-7);
+}
+
+/* ---------- 进场动效（统一 250ms ease-out，仅淡入上移） ---------- */
+
 @keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-fade-in-up {
-  animation: fade-in-up 0.5s ease both;
+  animation: fade-in-up 250ms ease-out both;
 }
 
-/* 主进场：位移 + 去模糊 + 微缩放，制造"镜头推近"质感 */
 @keyframes reveal-blur {
-  from {
-    opacity: 0;
-    transform: translateY(26px) scale(0.965);
-    filter: blur(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
-  }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .animate-reveal {
-  animation: reveal-blur 0.95s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: reveal-blur 250ms ease-out both;
 }
 
-/* 卡片进场：弹入 + 去模糊 */
 @keyframes pop-blur {
-  from {
-    opacity: 0;
-    transform: translateY(18px) scale(0.94);
-    filter: blur(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
-  }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .animate-pop {
-  animation: pop-blur 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pop-blur 250ms ease-out both;
 }
 
-/* ---------- 持续动效 ---------- */
-
-@keyframes float-up {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
+/* ---------- 滚动揭示（scroll reveal） ---------- */
+/* 仅在 ScrollReveal 组件给 <html> 加上 reveal-ready 后才隐藏，避免 JS 失败时内容不可见 */
+html.reveal-ready [data-reveal] {
+  opacity: 0;
+  transition-property: opacity, transform, background-color, box-shadow, border-color;
+  transition-duration: 400ms, 300ms, 250ms, 300ms, 250ms;
+  transition-timing-function: ease-out;
+  transition-delay: var(--reveal-delay, 0ms), 0ms, 0ms, 0ms, 0ms;
 }
-.animate-float {
-  animation: float-up 3.4s ease-in-out infinite;
-}
-
-@keyframes float-slow {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(30px, -40px, 0) scale(1.08); }
-}
-@keyframes float-slower {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(-40px, 30px, 0) scale(1.05); }
-}
-@keyframes drift {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  33% { transform: translate3d(20px, -25px, 0); }
-  66% { transform: translate3d(-15px, 20px, 0); }
+html.reveal-ready [data-reveal].is-visible {
+  opacity: 1;
 }
 
-/* 中心光晕呼吸（星河核心） */
-@keyframes glow-breathe {
-  0%, 100% { opacity: 0.55; transform: scale(1); }
-  50% { opacity: 0.85; transform: scale(1.09); }
+/* ---------- 微交互反馈 ---------- */
+button:not(:disabled):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--slate-12) 16%, transparent);
 }
-.animate-glow-breathe {
-  animation: glow-breathe 7s ease-in-out infinite;
-}
+
+/* ---------- 加载动效（功能性，保留） ---------- */
 
 /* 加载星环：整体缓慢自转 */
 @keyframes ring-spin {
@@ -210,50 +201,6 @@ body {
   animation: ring-spin-rev 2.4s linear infinite;
 }
 
-/* 扫光：次级按钮 hover 时一道光掠过 */
-@keyframes sweep-x {
-  0% { transform: translateX(-130%) skewX(-18deg); }
-  100% { transform: translateX(230%) skewX(-18deg); }
-}
-.animate-sweep::after {
-  content: "";
-  position: absolute;
-  top: -50%;
-  bottom: -50%;
-  left: 0;
-  width: 42%;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(22, 50, 74, 0.12),
-    transparent
-  );
-}
-.animate-sweep:hover::after {
-  animation: sweep-x 0.75s ease-out;
-}
-
-/* 主按钮光晕脉冲 */
-@keyframes halo-pulse {
-  0%, 100% { box-shadow: 0 10px 40px -12px rgba(63, 127, 158, 0.55); }
-  50% { box-shadow: 0 14px 60px -10px rgba(63, 127, 158, 0.85); }
-}
-.animate-halo {
-  animation: halo-pulse 3.2s ease-in-out infinite;
-}
-
-/* 文档扫描线 */
-@keyframes scan-sweep {
-  0% { transform: translateY(-6%); opacity: 0; }
-  8% { opacity: 1; }
-  92% { opacity: 1; }
-  100% { transform: translateY(1060%); opacity: 0; }
-}
-.animate-scan {
-  animation: scan-sweep 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
 /* 打字机光标 */
 @keyframes caret-blink {
   0%, 49% { opacity: 1; }
@@ -265,43 +212,16 @@ body {
 
 /* 流式输出行淡入 */
 @keyframes line-in {
-  from { opacity: 0; transform: translateX(-8px); }
+  from { opacity: 0; transform: translateX(-4px); }
   to { opacity: 1; transform: translateX(0); }
 }
 .animate-line-in {
-  animation: line-in 0.32s ease both;
-}
-
-/* 星河聚拢环：分析开始时从外向内收缩 */
-@keyframes collapse-in {
-  from { opacity: 0; transform: scale(1.6); filter: blur(10px); }
-  to { opacity: 1; transform: scale(1); filter: blur(0); }
-}
-.animate-collapse {
-  animation: collapse-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* 四角星芒闪烁 */
-@keyframes sparkle {
-  0%, 100% { opacity: 0.25; transform: scale(0.85) rotate(0deg); }
-  50% { opacity: 1; transform: scale(1.1) rotate(45deg); }
-}
-.animate-sparkle {
-  animation: sparkle 3.6s ease-in-out infinite;
-}
-
-/* 卡片装饰图淡入 */
-@keyframes drift-in {
-  from { opacity: 0; transform: scale(1.14) translateY(-8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-.animate-drift-in {
-  animation: drift-in 1.2s ease-out both;
+  animation: line-in 250ms ease-out both;
 }
 
 /* ---------- 分析进度条 ---------- */
 
-/* 黄色渐变填充：随真实进度平滑伸长 */
+/* 进度条填充：随真实进度平滑伸长 */
 .progress-fill {
   background: linear-gradient(
     90deg,
@@ -309,110 +229,45 @@ body {
     var(--accent) 55%,
     var(--accent-soft) 100%
   );
-  box-shadow:
-    0 0 16px -2px rgba(63, 127, 158, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* 金条内随机深色点：三层不同密度/大小，错位滚动形成流动感 */
-.progress-dots {
-  background-image:
-    radial-gradient(
-      circle at 17px 5px,
-      rgba(22, 50, 74, 0.5) 0 1.7px,
-      transparent 2.3px
-    ),
-    radial-gradient(
-      circle at 7px 4px,
-      rgba(22, 50, 74, 0.34) 0 1.2px,
-      transparent 1.8px
-    ),
-    radial-gradient(
-      circle at 14px 3px,
-      rgba(22, 50, 74, 0.22) 0 0.9px,
-      transparent 1.5px
-    );
-  background-size: 48px 12px, 30px 9px, 24px 7px;
-  background-repeat: repeat;
-  animation: progress-dots-flow 2.8s linear infinite;
-}
-
-@keyframes progress-dots-flow {
-  from {
-    background-position: 0 0, 0 0, 0 0;
-  }
-  to {
-    background-position: 240px 0, 240px 0, 240px 0;
-  }
-}
-
-/* 黄条高光扫过 */
-.progress-shine {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.38),
-    transparent
-  );
-  animation: progress-shine 1.8s ease-in-out infinite;
-}
-
-@keyframes progress-shine {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(240%); }
+  transition: width 250ms ease-out;
 }
 
 /* ---------- 动态星空按钮 ---------- */
 
 .starfield-btn {
   background:
-    radial-gradient(120% 150% at 50% 0%, #ecefde 0%, #dce8f0 48%, #d7e5ed 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 10px 30px -14px rgba(22, 50, 74, 0.35);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition:
-    border-color 0.25s ease,
-    box-shadow 0.25s ease,
-    transform 0.25s ease;
+    radial-gradient(120% 150% at 50% 0%, var(--slate-1) 0%, var(--sky-2) 48%, var(--sky-3) 100%);
+  border: 0.5px solid var(--slate-6);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--slate-12) 5%, transparent);
+  transition: transform 250ms ease-out, border-color 250ms ease-out;
 }
 .starfield-btn:hover {
-  border-color: rgba(63, 127, 158, 0.55);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    0 14px 40px -14px rgba(22, 50, 74, 0.45);
+  border-color: var(--sky-7);
 }
 .starfield-btn:active {
-  transform: translateY(1px);
+  transform: translateY(0);
 }
 
-/* 按钮内的闪烁星点 */
-.sf-star {
-  animation-name: star-twinkle;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-  box-shadow: 0 0 6px 1px rgba(63, 127, 158, 0.55);
+/* ---------- 全局按钮按压反馈：轻微缩放 + 快速回弹，克制自然 ---------- */
+button {
+  transition:
+    transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 250ms ease-out,
+    border-color 250ms ease-out,
+    color 250ms ease-out,
+    opacity 250ms ease-out,
+    box-shadow 250ms ease-out;
 }
-@keyframes star-twinkle {
-  0%, 100% { opacity: 0.2; transform: scale(0.65); }
-  50% { opacity: 1; transform: scale(1.18); }
+button:not(:disabled):active {
+  transform: translateY(0) scale(0.96);
+  box-shadow: none;
 }
-
-/* 按钮内划过的流星 */
-.sf-shoot {
-  transform: translateX(-170%) rotate(-18deg);
-  animation: star-shoot 2.8s ease-in-out infinite;
-}
-@keyframes star-shoot {
-  0% { transform: translateX(-170%) rotate(-18deg); opacity: 0; }
-  14% { opacity: 1; }
-  58% { transform: translateX(300%) rotate(-18deg); opacity: 0; }
-  100% { transform: translateX(300%) rotate(-18deg); opacity: 0; }
+button:focus-visible {
+  outline: 2px solid var(--sky-7);
+  outline-offset: 2px;
 }
 
-/* ---------- 档案库星空文件夹 ---------- */
+/* ---------- 档案库文件夹 ---------- */
 
 .archive-folder {
   position: relative;
@@ -426,43 +281,25 @@ body {
   width: 44px;
   height: 10px;
   border-radius: 3px 3px 0 0;
-  border: 1px solid rgba(22, 50, 74, 0.14);
+  border: 0.5px solid var(--slate-6);
   border-bottom: 0;
-  background: linear-gradient(180deg, rgba(63, 127, 158, 0.28), rgba(203, 207, 184, 0.95));
+  background: linear-gradient(180deg, var(--sky-3), var(--sky-2));
 }
 .archive-folder .folder-body {
   display: block;
   margin-top: 10px;
   min-height: 64px;
-  border: 1px solid rgba(22, 50, 74, 0.14);
+  border: 0.5px solid var(--slate-6);
   border-radius: 6px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 10px 24px -16px rgba(22, 50, 74, 0.35);
-  transition:
-    border-color 0.25s ease,
-    box-shadow 0.25s ease,
-    transform 0.25s ease;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--slate-12) 5%, transparent);
+  transition: transform 250ms ease-out, border-color 250ms ease-out;
 }
 .archive-folder:hover .folder-body {
-  border-color: rgba(63, 127, 158, 0.5);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 14px 32px -16px rgba(22, 50, 74, 0.45);
+  border-color: var(--sky-7);
   transform: translateY(-1px);
 }
 .archive-folder:active .folder-body {
   transform: translateY(0);
-}
-
-/* 飘落冰晶 */
-@keyframes snow-fall {
-  0% { transform: translateY(-8vh) translateX(0); opacity: 0; }
-  12% { opacity: 1; }
-  100% { transform: translateY(108vh) translateX(36px); opacity: 0; }
-}
-.animate-snow {
-  animation: snow-fall 12s linear infinite;
 }
 
 /* ---------- 开场动画：冰川浮现 → 光扫 → 虚化淡出 ---------- */
@@ -490,53 +327,12 @@ body {
   animation: glacier-emerge 4.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* 光扫：一道亮带从左向右掠过冰川 */
-@keyframes hero-light-sweep {
-  0% { transform: translateX(-130%); opacity: 0; }
-  12% { opacity: 1; }
-  100% { transform: translateX(230%); opacity: 0; }
-}
-.hero-intro-sweep {
-  position: absolute;
-  inset-y: 0;
-  left: 0;
-  width: 34%;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.55) 48%,
-    rgba(255, 255, 255, 0.72) 50%,
-    rgba(255, 255, 255, 0.55) 52%,
-    transparent
-  );
-  animation: hero-light-sweep 2.2s ease-in-out 0.9s both;
-}
-
-/* 向下滚动提示：轻微上下浮动 */
-@keyframes scroll-bounce {
-  0%, 100% { transform: translateY(0); opacity: 0.55; }
-  50% { transform: translateY(8px); opacity: 1; }
-}
-.animate-scroll-hint {
-  animation: scroll-bounce 1.8s ease-in-out infinite;
-}
-
 /* 滚动吸附容器：首页分屏向下翻，每屏吸附对齐 */
 .snap-scroll {
   scroll-snap-type: y mandatory;
 }
 .snap-align {
   scroll-snap-align: start;
-}
-
-/* 步骤配图：轻微上下浮动 */
-@keyframes step-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-.step-float {
-  animation: step-float 6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -610,8 +406,8 @@ body {
   background: radial-gradient(
     120% 90% at 50% 30%,
     rgba(255, 255, 255, 0.55) 0%,
-    rgba(232, 241, 247, 0.72) 55%,
-    rgba(210, 227, 239, 0.82) 100%
+    color-mix(in srgb, var(--sky-2) 72%, transparent) 55%,
+    color-mix(in srgb, var(--sky-3) 82%, transparent) 100%
   );
 }
 
@@ -661,7 +457,7 @@ body {
 .intro-line {
   font-size: 17px;
   line-height: 1.6;
-  color: rgba(22, 50, 74, 0.82);
+  color: var(--ink);
   text-shadow: 0 1px 12px rgba(255, 255, 255, 0.7);
   opacity: 0;
   animation: intro-text-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -688,23 +484,8 @@ body {
   font-size: 13px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(22, 50, 74, 0.55);
+  color: var(--ink-muted);
   animation: intro-text-in 0.7s ease 1s both;
-}
-
-/* ---------- Seminar 工作区字号整体上调（仅作用于主内容区，不影响北极熊气泡与说明弹窗）---------- */
-.seminar-main .text-xs {
-  font-size: 15px;
-  line-height: 1.45;
-}
-.seminar-main .text-sm {
-  font-size: 17px;
-  line-height: 1.55;
-}
-/* 区块标题默认继承 16px 偏小，上调到约 21px */
-.seminar-main h2 {
-  font-size: 1.3125rem;
-  line-height: 1.4;
 }
 
 /* ---------- 北极熊向导：待机呼吸 / 眨眼 / 庆祝跳跃 ---------- */
