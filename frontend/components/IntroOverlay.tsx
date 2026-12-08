@@ -48,7 +48,7 @@ export function setUiLang(lang: IntroLang) {
  * 中文等其他语言仅用于使用说明弹窗与北极熊引导等应用内组件。
  */
 const INTRO_COPY = {
-  eyebrow: "AIE1903 · AI-ASSISTED FACULTY HIRING",
+  eyebrow: "AIE1903, AI-ASSISTED FACULTY HIRING",
   title: "Every claim, traced to its evidence.",
   lines: [
     "AI parses CVs, cover letters, research and teaching statements into a structured candidate profile.",

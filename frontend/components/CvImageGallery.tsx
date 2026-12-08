@@ -54,7 +54,7 @@ export default function CvImageGallery({ images }: { images: CvImage[] }) {
                   })
                 }
               />
-              <span className="absolute bottom-1 right-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+              <span className="absolute bottom-1 right-1 rounded-full bg-ink/65 px-1.5 py-0.5 text-xs font-medium text-white opacity-0 transition-opacity duration-300 group-hover:opacity-100">
                 {i + 1}/{images.length}
               </span>
             </button>
@@ -112,7 +112,7 @@ export default function CvImageGallery({ images }: { images: CvImage[] }) {
             onClick={(e) => e.stopPropagation()}
           />
           <p className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-4 py-1.5 text-xs font-medium text-ink/80 shadow">
-            {active + 1} / {images.length} · extracted from the uploaded CV
+            {active + 1} / {images.length}, extracted from the uploaded CV
           </p>
         </div>
       )}

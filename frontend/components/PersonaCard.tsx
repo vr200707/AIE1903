@@ -115,7 +115,7 @@ export default function PersonaCard({
   position: string | null;
   institution: string | null;
 }) {
-  const meta = [position, institution].filter(Boolean).join(" · ");
+  const meta = [position, institution].filter(Boolean).join(", ");
   return (
     <section className="glass animate-reveal rounded-3xl p-6 md:p-7" aria-label="Interviewer persona overview">
       <div className="flex items-start justify-between gap-4">
@@ -163,7 +163,7 @@ export default function PersonaCard({
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold">{d.label}</p>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${LEVEL_CLASS[d.level]}`}>
-                  {d.level} · {d.score}
+                  {d.level}, {d.score}
                 </span>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/10">
@@ -173,7 +173,7 @@ export default function PersonaCard({
                 />
               </div>
               <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-ink/60">
-                {d.basis.join(" · ")}
+                {d.basis.join(", ")}
               </p>
             </div>
           ))}
@@ -197,7 +197,7 @@ export default function PersonaCard({
           <ul className="mt-2 space-y-2">
             {persona.riskSignals.map((item) => (
               <li key={item} className="flex gap-2 text-sm leading-6 text-ink/80">
-                <span aria-hidden="true" className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-amber-200 text-[11px] font-bold text-amber-800">!</span>
+                <span aria-hidden="true" className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-amber-200 text-xs font-bold text-amber-800">!</span>
                 <span>{item}</span>
               </li>
             ))}

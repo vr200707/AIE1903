@@ -19,7 +19,7 @@ export default function EmailSettings() {
         setEdited(v=>v+1);
       },"SMTP settings saved.");
     }}>
-      <h2>Sender account</h2><p>From: {smtp.from_email} · {smtp.configured?"Configured":"Not configured"}</p>
+      <h2>Sender account</h2><p>From: {smtp.from_email}, {smtp.configured?"Configured":"Not configured"}</p>
       <div className="coord-fields"><label>SMTP host<input name="host" required defaultValue={smtp.smtp_host}/></label>
         <label>Port<input name="port" type="number" min="1" max="65535" required defaultValue={smtp.smtp_port}/></label>
         <label>Username<input name="username" required autoComplete="off" defaultValue={smtp.username||smtp.from_email}/></label>
@@ -34,7 +34,7 @@ export default function EmailSettings() {
     </form>}
     <h2>Outbox</h2>{outbox.data?.length===0&&<p>No messages yet.</p>}
     {outbox.data?.map(d=><article key={d.id}><div className="coord-row"><strong>{d.subject}</strong><span>{d.status}</span></div>
-      <p>{d.recipient} · {d.attempts} delivery attempts</p>{d.error&&<p>{d.error}</p>}
+      <p>{d.recipient}, {d.attempts} delivery attempts</p>{d.error&&<p>{d.error}</p>}
       {d.status==="sending"&&<p>Delivery in progress or unconfirmed. Check the sender mailbox before resending.</p>}
       {d.status==="failed"&&<button type="button" disabled={busy} title="Retry delivery" aria-label={`Retry delivery to ${d.recipient}`} onClick={()=>void act(async()=>{
         const result=await portal<Delivery>(`/manager/outbox/${d.id}/retry`,"POST");await outbox.refresh();if(result.error)throw new Error(result.error);

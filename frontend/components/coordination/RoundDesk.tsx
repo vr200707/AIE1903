@@ -20,7 +20,7 @@ function Pool({label,people,selected,toggle}:{label:string;people:Choice[];selec
 export function MatchRow({row,time,choose,confirm,busy}:{row:RequestRow;time:number|undefined;choose:(s:number)=>void;confirm:()=>void;busy:boolean}){
   return <tr><th scope="row"><Link href={`/profiles/${row.package}`}>{row.candidate_name}</Link></th>
     <td>{row.reviewer?<Link href={`/faculty/${row.reviewer}`}>{row.reviewer_name}</Link>:"Unassigned"}</td>
-    <td>{row.reason}<small>{stateLabel(row.status)} · attempt {row.attempt+1}</small>{row.closure&&<small>{row.closure}</small>}</td>
+    <td>{row.reason}<small>{stateLabel(row.status)}, attempt {row.attempt+1}</small>{row.closure&&<small>{row.closure}</small>}</td>
     <td>{row.candidate_response??"Pending"}</td><td>{row.reviewer_response??"Pending"}</td>
     <td>{row.options.length?<label>{row.options.length} common {row.options.length===1?"time":"times"}
       <select aria-label={`Final time for ${row.candidate_name}`} value={time??""} onChange={e=>choose(Number(e.target.value))}>
@@ -72,18 +72,18 @@ export default function RoundDesk(){
     },"Schedule confirmed.");
   }
   return <><section><div className="coord-row"><h2>New seminar round</h2><Link href="/manager/email"><Mail size={15} className="inline"/> Email settings</Link></div>
-    <p>Sender: {email.data?.from_email??"Loading"} · {email.data?.configured?"SMTP configured":"SMTP not configured"}</p>
+    <p>Sender: {email.data?.from_email??"Loading"}, {email.data?.configured?"SMTP configured":"SMTP not configured"}</p>
     <p className="text-sm">Before external delivery, check PORTAL_FRONTEND_BASE_URL: <strong>{email.data?.frontend_url||"Not configured"}</strong></p>
     <div className="coord-fields"><Pool label="Candidates" selected={cs} toggle={id=>toggle(cs,setCs,id)} people={(candidates.data??[]).map(c=>({...c,detail:c.packages[0]?.filename??"No resume",disabled:!c.packages.length||busy}))}/>
       <Pool label="Reviewers" selected={rs} toggle={id=>toggle(rs,setRs,id)} people={(reviewers.data??[]).map(r=>({...r,detail:r.institution||r.keywords.join(", ")||"No research keywords",disabled:busy}))}/></div>
     <button disabled={busy||!cs.length||!rs.length} onClick={()=>void start()}><Play size={15}/>Start round</button></section>
     <p role="status">{message||rounds.error||requests.error||candidates.error||reviewers.error||email.error}</p>
     <section><div className="coord-row"><h2>Match and response tracker</h2>{eligible.length>0&&<button disabled={busy} onClick={()=>void confirm(eligible)}><Check size={15}/>Confirm all ({eligible.length})</button>}</div>
-      {current?<><label>Round<select value={current.id} onChange={e=>setSelected(e.target.value)}>{rounds.data?.map(r=><option value={r.id} key={r.id}>{r.name} · {r.id.slice(-6)}</option>)}</select></label>
-        <p>{timeLabel(current.window_start)} to {timeLabel(current.window_end)} UTC+8 · {current.minutes} minutes per session</p>
+      {current?<><label>Round<select value={current.id} onChange={e=>setSelected(e.target.value)}>{rounds.data?.map(r=><option value={r.id} key={r.id}>{r.name}, {r.id.slice(-6)}</option>)}</select></label>
+        <p>{timeLabel(current.window_start)} to {timeLabel(current.window_end)} UTC+8, {current.minutes} minutes per session</p>
         {current.ended||current.finished?<Link href={`/manager/results?round=${current.id}`}>View round results</Link>:
           <button disabled={busy} onClick={()=>setEnding(current.id)}><Square size={15}/>End coordination</button>}
-        {ending===current.id&&<div role="alertdialog" aria-label="End this coordination round" className="border-l-2 border-amber-600 p-3">
+        {ending===current.id&&<div role="alertdialog" aria-label="End this coordination round" className="rounded-lg bg-ink/[0.04] p-3">
           <strong>End this round?</strong><p>{rows.filter(r=>["confirmed","schedule_approved"].includes(r.status)).length} confirmed or reserved seminars will be kept. Open invitations will close and no new matches will be sent.</p>
           <div className="coord-actions"><button disabled={busy} onClick={()=>setEnding("")}>Keep coordinating</button>
             <button disabled={busy} onClick={()=>void act(async()=>{

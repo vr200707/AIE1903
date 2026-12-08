@@ -9,7 +9,6 @@ import {
   useState,
   type ChangeEvent,
 } from "react";
-import Starfield, { HERO_IMAGE } from "@/components/Starfield";
 import { useArchive } from "@/components/ArchiveProvider";
 import { useIdentity } from "@/components/IdentityProvider";
 import { EvidenceBadge } from "@/components/EvidenceBadge";
@@ -122,7 +121,7 @@ function Stepper({
             type="button"
             disabled={!item.enabled}
             onClick={() => onChange(item.phase)}
-            className={`flex items-center gap-2 rounded-full px-3 py-2 text-[11px] transition sm:px-4 ${
+            className={`flex items-center gap-2 rounded-full px-3 py-2 text-xs transition sm:px-4 ${
               current
                 ? "bg-ink/[0.08] text-ink"
                 : done
@@ -131,7 +130,7 @@ function Stepper({
             } disabled:cursor-not-allowed`}
           >
             <span
-              className={`font-mono text-[9px] ${
+              className={`font-mono text-xs ${
                 current ? "text-accent" : done ? "text-emerald-800" : "text-ink/75"
               }`}
             >
@@ -155,7 +154,7 @@ function OrbitLoader({ small = false }: { small?: boolean }) {
     >
       <span className="absolute inset-0 animate-ring-spin rounded-full border border-accent/25 border-t-accent" />
       <span className="absolute inset-[18%] animate-ring-spin-rev rounded-full border border-sky-300/20 border-b-sky-300/80" />
-      <span className={`${small ? "text-[9px]" : "text-xl"} text-accent`}>✦</span>
+      <span className={`${small ? "text-xs" : "text-xl"} text-accent`}>✦</span>
     </span>
   );
 }
@@ -264,11 +263,11 @@ function QuestionCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 gap-3">
-          <span className="font-mono text-[11px] text-accent">
+          <span className="font-mono text-xs text-accent">
             {String(question.order).padStart(2, "0")}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-ink/75">
+            <p className="text-xs uppercase tracking-[0.18em] text-ink/75">
               {competencyLabel(question.competency)}
             </p>
             {editing ? (
@@ -297,7 +296,7 @@ function QuestionCard({
                 ? "Unpublish the set before changing approval."
                 : "Include or exclude this question from the candidate view."
             }
-            className={`rounded-full border px-3 py-1.5 text-[10px] transition disabled:cursor-not-allowed disabled:opacity-75 ${
+            className={`rounded-full border px-3 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-75 ${
               question.approved
                 ? "border-emerald-300/30 bg-emerald-400/10 text-emerald-800"
                 : "border-ink/12 bg-ink/[0.03] text-ink/75 hover:border-emerald-300/30 hover:text-emerald-800"
@@ -306,7 +305,7 @@ function QuestionCard({
             {question.approved ? "✓ Approved" : "Approve"}
           </button>
           {editing ? (
-            <label className="flex items-center gap-2 rounded-full border border-ink/10 bg-background/20 px-2.5 py-1 text-[10px] text-ink/75">
+            <label className="flex items-center gap-2 rounded-full border border-ink/10 bg-background/20 px-2.5 py-1 text-xs text-ink/75">
               <input
                 type="text"
                 inputMode="numeric"
@@ -319,12 +318,12 @@ function QuestionCard({
                 }
                 placeholder={String(question.answer_seconds)}
                 aria-label="Answer time in seconds"
-                className="w-12 bg-transparent text-right text-[10px] tabular-nums text-ink/75 outline-none placeholder:text-ink/75"
+                className="w-12 bg-transparent text-right text-xs tabular-nums text-ink/75 outline-none placeholder:text-ink/75"
               />
               s
             </label>
           ) : (
-            <span className="rounded-full border border-ink/10 bg-background/20 px-2.5 py-1 text-[10px] text-ink/75">
+            <span className="rounded-full border border-ink/10 bg-background/20 px-2.5 py-1 text-xs text-ink/75">
               ~{question.answer_seconds}s
             </span>
           )}
@@ -334,7 +333,7 @@ function QuestionCard({
                 type="button"
                 onClick={startEditing}
                 disabled={busy}
-                className="rounded-full border border-ink/10 bg-ink/[0.03] px-3 py-1.5 text-[10px] text-ink/75 transition hover:border-accent/30 hover:text-accent disabled:cursor-wait disabled:opacity-75"
+                className="rounded-full border border-ink/10 bg-ink/[0.03] px-3 py-1.5 text-xs text-ink/75 transition hover:border-accent/30 hover:text-accent disabled:cursor-wait disabled:opacity-75"
               >
                 Edit
               </button>
@@ -342,7 +341,7 @@ function QuestionCard({
                 type="button"
                 onClick={() => void requestDelete()}
                 disabled={busy}
-                className={`rounded-full border px-3 py-1.5 text-[10px] transition disabled:cursor-wait disabled:opacity-75 ${
+                className={`rounded-full border px-3 py-1.5 text-xs transition disabled:cursor-wait disabled:opacity-75 ${
                   confirmingDelete
                     ? "border-rose-300/40 bg-rose-400/10 text-rose-800"
                     : "border-ink/10 bg-ink/[0.03] text-ink/75 hover:border-rose-300/35 hover:text-rose-800"
@@ -358,7 +357,7 @@ function QuestionCard({
       {editing ? (
         <div className="mt-4 space-y-3">
           <label className="block">
-            <span className="text-[10px] uppercase tracking-[0.18em] text-ink/75">
+            <span className="text-xs uppercase tracking-[0.18em] text-ink/75">
               Why it matters
             </span>
             <textarea
@@ -374,7 +373,7 @@ function QuestionCard({
             <button
               type="button"
               onClick={cancelEditing}
-              className="rounded-full border border-ink/10 bg-ink/[0.03] px-3.5 py-1.5 text-[10px] text-ink/75 transition hover:text-ink/75"
+              className="rounded-full border border-ink/10 bg-ink/[0.03] px-3.5 py-1.5 text-xs text-ink/75 transition hover:text-ink/75"
             >
               Cancel
             </button>
@@ -382,7 +381,7 @@ function QuestionCard({
               type="button"
               onClick={() => void save()}
               disabled={busy || !draftText.trim()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-[10px] font-medium text-white transition hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-75"
+              className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-xs font-medium text-white transition hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-75"
             >
               {busy ? "Saving" : "Save changes"}
             </button>
@@ -390,11 +389,11 @@ function QuestionCard({
         </div>
       ) : (
         <>
-          <p className="mt-4 border-l border-accent/30 pl-3 text-xs leading-relaxed text-ink/75">
+          <p className="mt-4 text-xs leading-relaxed text-ink/75">
             {question.why_it_matters}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-[10px] uppercase tracking-[0.16em] text-ink/75">
+            <span className="mr-1 text-xs uppercase tracking-[0.16em] text-ink/75">
               Committee check
             </span>
             {COMMITTEE_CHECK_ITEMS.map((item) => {
@@ -410,7 +409,7 @@ function QuestionCard({
                     }))
                   }
                   title="Committee-only review mark; kept locally in this page."
-                  className={`rounded-full border px-2.5 py-1 text-[10px] transition ${
+                  className={`rounded-full border px-2.5 py-1 text-xs transition ${
                     checked
                       ? "border-accent/40 bg-accent/10 text-accent"
                       : "border-ink/10 bg-ink/[0.03] text-ink/75 hover:border-ink/20 hover:text-ink/75"
@@ -421,16 +420,16 @@ function QuestionCard({
                 </button>
               );
             })}
-            <span className="text-[10px] text-ink/75">
-              · local notes, not saved
+            <span className="text-xs text-ink/75">
+             , local notes, not saved
             </span>
           </div>
         </>
       )}
 
       <details className="mt-4 border-t border-ink/[0.07] pt-3">
-        <summary className="cursor-pointer text-[11px] text-ink/75 transition hover:text-ink/75">
-          Evidence behind this question · {question.source_claims.length} claim
+        <summary className="cursor-pointer text-xs text-ink/75 transition hover:text-ink/75">
+          Evidence behind this question, {question.source_claims.length} claim
           {question.source_claims.length === 1 ? "" : "s"}
         </summary>
         <div className="mt-3 space-y-2.5">
@@ -440,7 +439,7 @@ function QuestionCard({
               className="rounded-xl border border-ink/[0.06] bg-background/10 p-3"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[10px] text-accent">{claim.claim_id}</span>
+                <span className="font-mono text-xs text-accent">{claim.claim_id}</span>
                 {claim.evidence_statuses.map((status) => (
                   <EvidenceBadge key={status} status={status} />
                 ))}
@@ -451,7 +450,7 @@ function QuestionCard({
                   {claim.evidence.slice(0, 2).map((item, evidenceIndex) => (
                     <p
                       key={`${claim.claim_id}-${evidenceIndex}`}
-                      className="text-[11px] leading-relaxed text-ink/75"
+                      className="text-xs leading-relaxed text-ink/75"
                     >
                       <span className="text-ink/75">{item.source}:</span> {item.excerpt}
                     </p>
@@ -504,10 +503,10 @@ function AddQuestionPanel({
     <article className="animate-pop rounded-2xl border border-accent/25 bg-accent/[0.045] p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-accent">
-            New question · committee-authored
+          <p className="text-xs uppercase tracking-[0.2em] text-accent">
+            New question, committee-authored
           </p>
-          <p className="mt-1 text-[10px] text-ink/75">
+          <p className="mt-1 text-xs text-ink/75">
             Handwritten questions carry no profile evidence until a reviewer
             links claims later.
           </p>
@@ -516,7 +515,7 @@ function AddQuestionPanel({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="rounded-full border border-ink/10 bg-ink/[0.03] px-3 py-1.5 text-[10px] text-ink/75 transition hover:text-ink/75 disabled:cursor-wait disabled:opacity-75"
+          className="rounded-full border border-ink/10 bg-ink/[0.03] px-3 py-1.5 text-xs text-ink/75 transition hover:text-ink/75 disabled:cursor-wait disabled:opacity-75"
         >
           Cancel
         </button>
@@ -534,7 +533,7 @@ function AddQuestionPanel({
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_140px_140px]">
         <label className="block">
-          <span className="text-[10px] uppercase tracking-[0.18em] text-ink/75">
+          <span className="text-xs uppercase tracking-[0.18em] text-ink/75">
             Competency
           </span>
           <select
@@ -552,7 +551,7 @@ function AddQuestionPanel({
           </select>
         </label>
         <label className="block">
-          <span className="text-[10px] uppercase tracking-[0.18em] text-ink/75">
+          <span className="text-xs uppercase tracking-[0.18em] text-ink/75">
             Answer time (s)
           </span>
           <input
@@ -579,7 +578,7 @@ function AddQuestionPanel({
       </div>
 
       <label className="mt-3 block">
-        <span className="text-[10px] uppercase tracking-[0.18em] text-ink/75">
+        <span className="text-xs uppercase tracking-[0.18em] text-ink/75">
           Why it matters
         </span>
         <textarea
@@ -638,7 +637,7 @@ function PublishPanel({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <span
-            className={`rounded-full border px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] ${
+            className={`rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.16em] ${
               published
                 ? "border-emerald-300/30 bg-emerald-400/10 text-emerald-800"
                 : "border-ink/12 bg-background/20 text-ink/75"
@@ -652,7 +651,7 @@ function PublishPanel({
               {questionSet.questions.length === 1 ? "" : "s"} approved for the
               candidate
             </p>
-            <p className="mt-0.5 text-[10px] leading-relaxed text-ink/75">
+            <p className="mt-0.5 text-xs leading-relaxed text-ink/75">
               {published
                 ? "The candidate sees only approved questions and never the AI analysis."
                 : "Approve questions, then publish the candidate link."}
@@ -666,7 +665,7 @@ function PublishPanel({
                 href={candidateUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="max-w-[320px] truncate rounded-full border border-emerald-300/25 bg-background/25 px-3.5 py-2 font-mono text-[10px] text-emerald-800 transition hover:bg-background/40"
+                className="max-w-[320px] truncate rounded-full border border-emerald-300/25 bg-background/25 px-3.5 py-2 font-mono text-xs text-emerald-800 transition hover:bg-background/40"
                 title={candidateUrl}
               >
                 {candidateUrl}
@@ -675,7 +674,7 @@ function PublishPanel({
                 type="button"
                 onClick={() => void copyLink()}
                 disabled={busy}
-                className="rounded-full border border-ink/10 bg-ink/[0.03] px-3 py-2 text-[10px] text-ink/75 transition hover:text-ink/80 disabled:cursor-wait disabled:opacity-75"
+                className="rounded-full border border-ink/10 bg-ink/[0.03] px-3 py-2 text-xs text-ink/75 transition hover:text-ink/80 disabled:cursor-wait disabled:opacity-75"
               >
                 {copiedLink ? "Copied" : "Copy"}
               </button>
@@ -727,17 +726,10 @@ function AnalysisStage({ interview }: { interview: InterviewSession }) {
             <span className="absolute inset-2 animate-ring-spin rounded-full border border-accent/20 border-t-accent/80" />
             <span className="absolute inset-8 animate-ring-spin-rev rounded-full border border-sky-300/15 border-b-sky-300/70" />
             <span className="absolute inset-[42%] rounded-full bg-accent/80 shadow-[0_0_34px_rgba(63, 127, 158,0.8)]" />
-            <span className="animate-sparkle absolute left-1 top-4 text-sm text-accent">✦</span>
-            <span
-              className="animate-sparkle absolute bottom-3 right-1 text-xs text-sky-800"
-              style={{ animationDelay: "1.1s" }}
-            >
-              ✦
-            </span>
           </div>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-[0.28em] text-accent">
+          <p className="text-xs uppercase tracking-[0.28em] text-accent">
             Interview analysis
           </p>
           <h2 className="mt-3 font-display text-3xl text-ink sm:text-4xl">
@@ -756,7 +748,7 @@ function AnalysisStage({ interview }: { interview: InterviewSession }) {
               return (
                 <div key={stage.key} className="flex items-center gap-3">
                   <span
-                    className={`grid h-6 w-6 place-items-center rounded-full border text-[9px] ${
+                    className={`grid h-6 w-6 place-items-center rounded-full border text-xs ${
                       done
                         ? "border-emerald-300/25 bg-emerald-400/10 text-emerald-800"
                         : active
@@ -773,7 +765,7 @@ function AnalysisStage({ interview }: { interview: InterviewSession }) {
                   >
                     {stage.label}
                   </span>
-                  {active && <span className="animate-pulse text-[10px] text-accent">In progress</span>}
+                  {active && <span className="animate-pulse text-xs text-accent">In progress</span>}
                 </div>
               );
             })}
@@ -1359,10 +1351,9 @@ export default function InterviewPage() {
   if (!profileId) {
     return (
       <div className="relative min-h-screen">
-        <Starfield image={HERO_IMAGE} />
         <main className="relative mx-auto max-w-3xl px-6 py-20 text-center">
           <p className="text-sm text-rose-800">Missing profile identifier.</p>
-          <Link href="/" className="mt-4 inline-block text-accent hover:underline">
+          <Link href="/" className="mt-4 inline-block text-accent link-btn">
             Return to profiles
           </Link>
         </main>
@@ -1373,7 +1364,6 @@ export default function InterviewPage() {
   if (restoring) {
     return (
       <div className="relative min-h-screen">
-        <Starfield image={HERO_IMAGE} />
         <main className="relative mx-auto flex min-h-screen max-w-5xl items-center justify-center px-6">
           <div className="glass flex items-center gap-4 rounded-2xl px-6 py-5">
             <OrbitLoader small />
@@ -1389,7 +1379,6 @@ export default function InterviewPage() {
 
   return (
     <div className="relative min-h-screen overflow-hidden text-ink/90">
-      <Starfield image={HERO_IMAGE} />
       <main className="relative mx-auto max-w-[1320px] px-5 py-6 sm:px-8 lg:px-10 lg:py-9">
         <header className="animate-fade-in-up flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -1401,7 +1390,7 @@ export default function InterviewPage() {
               Profile
             </Link>
             <span className="hidden h-4 w-px bg-ink/10 sm:block" />
-            <span className="hidden text-[11px] uppercase tracking-[0.2em] text-ink/75 sm:block">
+            <span className="hidden text-xs uppercase tracking-[0.2em] text-ink/75 sm:block">
               Interview studio
             </span>
           </div>
@@ -1417,8 +1406,8 @@ export default function InterviewPage() {
         {phase !== "report" && phase !== "analyzing" && (
           <section className="animate-reveal mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.36em] text-accent">
-                Candidate interview · {candidateName}
+              <p className="text-xs uppercase tracking-[0.36em] text-accent">
+                Candidate interview, {candidateName}
               </p>
               <h1 className="mt-4 max-w-4xl font-display text-4xl leading-[1.04] text-ink sm:text-5xl lg:text-6xl">
                 {phase === "video" ? "One recording," : "Questions that earn"}
@@ -1439,7 +1428,7 @@ export default function InterviewPage() {
               </span>
               <div>
                 <p className="text-xs text-ink/75">{candidateDetail}</p>
-                <p className="mt-0.5 font-mono text-[10px] text-ink/75">{profileId}</p>
+                <p className="mt-0.5 font-mono text-xs text-ink/75">{profileId}</p>
               </div>
             </div>
           </section>
@@ -1469,7 +1458,7 @@ export default function InterviewPage() {
               <section className="glass rounded-2xl p-5 sm:p-6">
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
                   <div>
-                    <p className="text-[11px] uppercase tracking-[0.2em] text-ink/75">
+                    <p className="text-xs uppercase tracking-[0.2em] text-ink/75">
                       Optional role context
                     </p>
                     <textarea
@@ -1483,7 +1472,7 @@ export default function InterviewPage() {
                   </div>
                   <div className="flex flex-col justify-between gap-5">
                     <div>
-                      <p className="text-[11px] uppercase tracking-[0.2em] text-ink/75">
+                      <p className="text-xs uppercase tracking-[0.2em] text-ink/75">
                         Question count
                       </p>
                       <div className="mt-2 flex rounded-xl border border-ink/[0.08] bg-background/20 p-1">
@@ -1509,12 +1498,12 @@ export default function InterviewPage() {
                       disabled={generating}
                       className="starfield-btn relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full border border-accent/35 px-5 py-3 text-sm text-accent disabled:cursor-wait disabled:opacity-75"
                     >
-                      {generating ? <OrbitLoader small /> : <span>✦</span>}
+                      {generating && <OrbitLoader small />}
                       {generating ? "Building question set" : questionSet ? "Regenerate questions" : "Generate questions"}
                     </button>
                   </div>
                 </div>
-                <p className="mt-4 text-[11px] leading-relaxed text-ink/75">
+                <p className="mt-4 text-xs leading-relaxed text-ink/75">
                   Questions use only the candidate profile and its evidence. Role context
                   is optional and never overrides the record.
                 </p>
@@ -1536,7 +1525,7 @@ export default function InterviewPage() {
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <p className="text-[11px] uppercase tracking-[0.22em] text-accent">
+                      <p className="text-xs uppercase tracking-[0.22em] text-accent">
                         Question set ready
                       </p>
                       <h2 className="mt-2 font-display text-3xl text-ink/90">
@@ -1672,7 +1661,7 @@ export default function InterviewPage() {
             <div className="space-y-6">
               <section className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
                 <div className="glass rounded-2xl p-5 sm:p-7">
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-accent">
+                  <p className="text-xs uppercase tracking-[0.22em] text-accent">
                     Video evidence
                   </p>
                   <h2 className="mt-2 font-display text-3xl text-ink/90">
@@ -1696,8 +1685,8 @@ export default function InterviewPage() {
                     <span className="mt-4 block text-sm text-ink/75">
                       {selectedFile ? selectedFile.name : "Choose a video file"}
                     </span>
-                    <span className="mt-1 block text-[11px] text-ink/75">
-                      MP4, MOV, WebM, M4V, or MKV · up to 500 MB · 20 minutes
+                    <span className="mt-1 block text-xs text-ink/75">
+                      MP4, MOV, WebM, M4V, or MKV, up to 500 MB, 20 minutes
                     </span>
                   </label>
 
@@ -1725,7 +1714,7 @@ export default function InterviewPage() {
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.07] bg-ink/[0.025] px-4 py-3">
                       <div>
                         <p className="text-xs text-ink/75">{selectedFile.name}</p>
-                        <p className="mt-0.5 text-[10px] text-ink/75">
+                        <p className="mt-0.5 text-xs text-ink/75">
                           {formatFileSize(selectedFile.size)}
                         </p>
                       </div>
@@ -1798,13 +1787,13 @@ export default function InterviewPage() {
                         playsInline
                         className="aspect-video w-full bg-background"
                       />
-                      <p className="px-4 py-3 text-[10px] text-ink/75">
+                      <p className="px-4 py-3 text-xs text-ink/75">
                         Local preview. The video is uploaded only when you start the analysis.
                       </p>
                     </div>
                   ) : interview?.video ? (
                     <div className="glass rounded-2xl p-5">
-                      <p className="text-[11px] uppercase tracking-[0.18em] text-emerald-800">
+                      <p className="text-xs uppercase tracking-[0.18em] text-emerald-800">
                         Video on file
                       </p>
                       <p className="mt-2 text-sm text-ink/75">{interview.video.filename}</p>
@@ -1820,7 +1809,7 @@ export default function InterviewPage() {
                     </div>
                   ) : (
                     <div className="glass rounded-2xl p-5">
-                      <p className="text-[11px] uppercase tracking-[0.18em] text-ink/75">
+                      <p className="text-xs uppercase tracking-[0.18em] text-ink/75">
                         Recording checklist
                       </p>
                       <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-ink/75">
@@ -1834,10 +1823,10 @@ export default function InterviewPage() {
                   <div className="glass rounded-2xl p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-ink/75">
+                        <p className="text-xs uppercase tracking-[0.18em] text-ink/75">
                           Coverage confirmation
                         </p>
-                        <p className="mt-1 text-[10px] leading-relaxed text-ink/75">
+                        <p className="mt-1 text-xs leading-relaxed text-ink/75">
                           In-browser recordings check questions automatically as
                           they are visited. For an uploaded video, confirm each
                           answered question manually. Analysis is blocked until
@@ -1845,7 +1834,7 @@ export default function InterviewPage() {
                         </p>
                       </div>
                       <span
-                        className={`rounded-full border px-2.5 py-1 font-mono text-[10px] tabular-nums ${
+                        className={`rounded-full border px-2.5 py-1 font-mono text-xs tabular-nums ${
                           unconfirmedCoverage.length === 0
                             ? "border-emerald-300/25 bg-emerald-400/10 text-emerald-800"
                             : "border-ink/10 bg-background/20 text-ink/75"
@@ -1880,7 +1869,7 @@ export default function InterviewPage() {
                               className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-amber-400"
                             />
                             <span className="flex min-w-0 gap-2">
-                              <span className="font-mono text-[9px] text-ink/75">
+                              <span className="font-mono text-xs text-ink/75">
                                 {String(question.order).padStart(2, "0")}
                               </span>
                               <span
@@ -1896,7 +1885,7 @@ export default function InterviewPage() {
                       })}
                     </div>
                     {unconfirmedCoverage.length === 0 && (
-                      <p className="mt-3 text-[10px] text-emerald-800">
+                      <p className="mt-3 text-xs text-emerald-800">
                         All {questionSet.questions.length} questions confirmed — you
                         can submit the recording.
                       </p>
@@ -1905,13 +1894,13 @@ export default function InterviewPage() {
 
                   <div className="glass rounded-2xl p-5">
                     <div className="flex items-start justify-between gap-3">
-                      <p className="text-[11px] uppercase tracking-[0.18em] text-ink/75">
+                      <p className="text-xs uppercase tracking-[0.18em] text-ink/75">
                         Question set
                       </p>
                       <button
                         type="button"
                         onClick={() => setPhase("questions")}
-                        className="text-[10px] text-accent hover:text-accent"
+                        className="text-xs text-accent hover:text-accent"
                       >
                         Review
                       </button>
@@ -1919,7 +1908,7 @@ export default function InterviewPage() {
                     <ol className="mt-3 space-y-2">
                       {questionSet.questions.map((question) => (
                         <li key={question.question_id} className="flex gap-2.5 text-xs text-ink/75">
-                          <span className="font-mono text-[9px] text-ink/75">
+                          <span className="font-mono text-xs text-ink/75">
                             {String(question.order).padStart(2, "0")}
                           </span>
                           <span className="line-clamp-2">{question.text}</span>

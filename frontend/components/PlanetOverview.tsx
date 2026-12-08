@@ -47,7 +47,7 @@ function InterviewMiniBar({
 }) {
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 text-[10px]">
+      <div className="flex items-center justify-between gap-2 text-xs">
         <span className="text-ink/60">{label}</span>
         <span className="tabular-nums text-ink/85">
           {value != null ? value.toFixed(1) : "—"}
@@ -75,14 +75,14 @@ function InterviewDetail({
     <>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.22em] text-ink/55">
+          <p className="text-xs uppercase tracking-[0.22em] text-ink/55">
             Interview score
           </p>
           <h2 className="mt-1.5 text-lg font-semibold">Interview performance</h2>
           <p className="mt-1 text-xs text-ink/75">
             {record.answeredCount} of {record.totalCount} questions answered
             {record.updatedAt
-              ? ` · ${new Date(record.updatedAt).toLocaleDateString()}`
+              ? `, ${new Date(record.updatedAt).toLocaleDateString()}`
               : ""}
           </p>
         </div>
@@ -107,7 +107,7 @@ function InterviewDetail({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-ink/55">
+                <p className="text-xs uppercase tracking-[0.18em] text-ink/55">
                   Q{String(question.order).padStart(2, "0")} ·{" "}
                   {question.competency
                     ? competencyLabel(question.competency)
@@ -123,10 +123,10 @@ function InterviewDetail({
                     <span className="text-xl font-semibold tabular-nums text-accent">
                       {question.overall != null ? question.overall.toFixed(1) : "—"}
                     </span>
-                    <span className="block text-[10px] text-ink/50">/10</span>
+                    <span className="block text-xs text-ink/50">/10</span>
                   </>
                 ) : (
-                  <span className="rounded-full border border-rose-300/50 bg-rose-400/10 px-2 py-1 text-[10px] text-rose-700">
+                  <span className="rounded-full border border-rose-300/50 bg-rose-400/10 px-2 py-1 text-xs text-rose-700">
                     Not answered
                   </span>
                 )}
@@ -213,8 +213,8 @@ function DetailBody({ m, candidate }: { m: ModuleAssessment; candidate: Candidat
           <p className="text-lg font-semibold">{n(c.basic_info.name)}</p>
           <p className="mt-1 text-sm text-ink/75">
             {n(c.basic_info.position)}
-            {c.basic_info.institution ? ` · ${c.basic_info.institution}` : ""}
-            {c.basic_info.highest_degree ? ` · ${c.basic_info.highest_degree}` : ""}
+            {c.basic_info.institution ? `, ${c.basic_info.institution}` : ""}
+            {c.basic_info.highest_degree ? `, ${c.basic_info.highest_degree}` : ""}
           </p>
           <TagChips label="Research interests" items={c.basic_info.research_interests} />
           <TagChips label="Skills" items={c.basic_info.skills} />
@@ -238,10 +238,10 @@ function DetailBody({ m, candidate }: { m: ModuleAssessment; candidate: Candidat
           {c.education_employment.education.map((e, i) => (
             <div key={i} className="mt-3 border-t border-ink/10 pt-3 first:mt-0 first:border-t-0 first:pt-0">
               <p className="font-semibold">
-                {n(e.degree)} · {n(e.field)}
+                {n(e.degree)}, {n(e.field)}
               </p>
               <p className="mt-0.5 text-xs text-ink/75">
-                {n(e.institution)} · Advisor: {n(e.advisor)}
+                {n(e.institution)}, Advisor: {n(e.advisor)}
               </p>
               <p className="text-xs text-ink/75">{dateRange(e.start_date, e.end_date)}</p>
             </div>
@@ -249,7 +249,7 @@ function DetailBody({ m, candidate }: { m: ModuleAssessment; candidate: Candidat
           {c.education_employment.employment.map((e, i) => (
             <div key={i} className="mt-3 border-t border-ink/10 pt-3">
               <p className="font-semibold">
-                {n(e.position)} · {n(e.institution)}
+                {n(e.position)}, {n(e.institution)}
               </p>
               <p className="mt-0.5 text-xs text-ink/75">{dateRange(e.start_date, e.end_date)}</p>
             </div>
@@ -263,7 +263,7 @@ function DetailBody({ m, candidate }: { m: ModuleAssessment; candidate: Candidat
             <div key={i} className="mt-3 border-t border-ink/10 pt-3 first:mt-0 first:border-t-0 first:pt-0">
               <p className="font-semibold">{a.name}</p>
               <p className="mt-0.5 text-xs text-ink/75">
-                {a.year ?? "?"} · Awarding body: {n(a.awarding_body)}
+                {a.year ?? "?"}, Awarding body: {n(a.awarding_body)}
               </p>
             </div>
           ))}
@@ -271,8 +271,8 @@ function DetailBody({ m, candidate }: { m: ModuleAssessment; candidate: Candidat
             <div key={i} className="mt-3 border-t border-ink/10 pt-3">
               <p className="font-semibold">{f.project_name}</p>
               <p className="mt-0.5 text-xs text-ink/75">
-                {n(f.funder)} · {fundingRoleLabel[f.role]}
-                {f.amount != null ? ` · ${f.amount.toLocaleString()} ${f.currency ?? ""}` : ""}
+                {n(f.funder)}, {fundingRoleLabel[f.role]}
+                {f.amount != null ? `, ${f.amount.toLocaleString()} ${f.currency ?? ""}` : ""}
               </p>
             </div>
           ))}
@@ -288,10 +288,10 @@ function DetailBody({ m, candidate }: { m: ModuleAssessment; candidate: Candidat
             <div key={i} className="mt-3 border-t border-ink/10 pt-3 first:mt-0 first:border-t-0 first:pt-0">
               <p className="font-semibold">{p.title}</p>
               <p className="mt-0.5 text-xs text-ink/75">
-                {p.year ?? "?"} · {authorRoleLabel[p.author_role]} · {n(p.venue)} ·{" "}
+                {p.year ?? "?"}, {authorRoleLabel[p.author_role]}, {n(p.venue)} ·{" "}
                 {venueTypeLabel[p.venue_type]}
-                {p.ranking ? ` · ${p.ranking}` : ""}
-                {p.citation_count != null ? ` · citations ${p.citation_count}` : ""}
+                {p.ranking ? `, ${p.ranking}` : ""}
+                {p.citation_count != null ? `, citations ${p.citation_count}` : ""}
               </p>
             </div>
           ))}
@@ -305,7 +305,7 @@ function DetailBody({ m, candidate }: { m: ModuleAssessment; candidate: Candidat
               <p className="font-semibold">{s.organization_or_venue}</p>
               <p className="mt-0.5 text-xs text-ink/75">
                 {serviceTypeLabel[s.service_type]}
-                {s.role ? ` · ${s.role}` : ""} · {s.start_year ?? "?"} ~ {s.end_year ?? "Present"}
+                {s.role ? `, ${s.role}` : ""}, {s.start_year ?? "?"} ~ {s.end_year ?? "Present"}
               </p>
               {s.research_areas.length > 0 && (
                 <p className="mt-0.5 text-xs text-ink/75">
@@ -421,7 +421,7 @@ export function PlanetOverview({
           <div className="flex items-center gap-4">
             <ScoreRing score={assessment.overall} size={94} label="Score" variant="score" />
             {scoreLoading && assessment.overall == null && (
-              <span className="animate-pulse text-[11px] text-accent">
+              <span className="animate-pulse text-xs text-accent">
                 Scoring…
               </span>
             )}
@@ -458,7 +458,7 @@ export function PlanetOverview({
                   </div>
                   <div className="mt-0.5 text-xs text-ink/75">
                     {interviewScore.answeredCount} of {interviewScore.totalCount}{" "}
-                    questions answered · per-question AI assessment
+                    questions answered, per-question AI assessment
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -492,7 +492,7 @@ export function PlanetOverview({
                     <span className="text-sm font-semibold">{m.title}</span>
                   </div>
                   <div className="mt-0.5 text-xs text-ink/75">
-                    {m.pros} · {m.cons}
+                    {m.pros}, {m.cons}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -539,7 +539,7 @@ export function PlanetOverview({
                       {selectedModule.title}
                     </h2>
                     <p className="mt-1 text-xs text-ink/75">
-                      Score: {selectedModule.pros} · {selectedModule.cons}
+                      Score: {selectedModule.pros}, {selectedModule.cons}
                     </p>
                     <p className="mt-1 text-xs text-sky-800">
                       Credibility: {selectedModule.credPros} ·{" "}

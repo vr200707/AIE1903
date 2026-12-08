@@ -99,7 +99,7 @@ export default function DualVideoPlayer({session, offset, seek, onTime, active=t
           if(wanted.current){wanted.current=false;speaker.current?.pause();screen.current?.pause();setPlaying(false);}
           else {if(time>=high-0.05)jump(low);wanted.current=true;setMessage("");}
         }}>{playing?(dual?"Pause both":"Pause"):(dual?"Play both":"Play")}</button>
-        <span>Speaker {timecode(time*1000)}{dual&&<> · Screen {timecode((time+offset)*1000)}</>}</span>
+        <span>Speaker {timecode(time*1000)}{dual&&<>, Screen {timecode((time+offset)*1000)}</>}</span>
         {dual&&<label className="ml-auto">Listen to <select className="ml-2 rounded border p-1" value={audio} onChange={e=>setAudio(e.target.value as "speaker"|"screen")}>
           <option value="speaker">Speaker audio</option><option value="screen">Screen audio</option>
         </select></label>}

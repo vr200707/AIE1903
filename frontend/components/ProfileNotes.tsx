@@ -18,11 +18,11 @@ export function Explain({target}:{target:string}){
   if(!ctx)return null;
   const path=`/packages/${ctx.id}/notes`;
   return <div className="mt-3 space-y-2 text-sm">
-    {ctx.rows.filter(n=>n.target===target).map(n=><aside key={n.id} id={"note-"+n.id} tabIndex={-1} className="scroll-mt-16 border-l-2 border-accent bg-white/60 px-3 py-2">
+    {ctx.rows.filter(n=>n.target===target).map(n=><aside key={n.id} id={"note-"+n.id} tabIndex={-1} className="scroll-mt-16 rounded-lg bg-ink/[0.04] px-3 py-2">
       <strong>Candidate explanation</strong><p className="whitespace-pre-wrap break-words">{n.body}</p>
-      <div className="flex flex-wrap gap-3">{n.url&&<a className="underline" href={n.url} target="_blank" rel="noreferrer">Supporting link</a>}
-        {n.media&&<a className="underline" href={`/api/portal${path}/${n.id}/attachment`} target="_blank" rel="noreferrer">View attachment</a>}</div></aside>)}
-    {account.role==="candidate"&&<button type="button" className="text-accent underline" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?"Cancel":"Explain"}</button>}
+      <div className="flex flex-wrap gap-3">{n.url&&<a className="link-btn" href={n.url} target="_blank" rel="noreferrer">Supporting link</a>}
+        {n.media&&<a className="link-btn" href={`/api/portal${path}/${n.id}/attachment`} target="_blank" rel="noreferrer">View attachment</a>}</div></aside>)}
+    {account.role==="candidate"&&<button type="button" className="text-accent link-btn" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?"Cancel":"Explain"}</button>}
     {open&&<form className="space-y-2" onSubmit={async e=>{
       e.preventDefault();const form=new FormData(e.currentTarget);form.set("target",target);
       if(!(form.get("attachment") as File)?.size)form.delete("attachment");

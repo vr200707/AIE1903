@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import PortalGate from "@/components/PortalGate";
+import ScrollReveal from "@/components/ScrollReveal";
 import { IdentityProvider } from "@/components/IdentityProvider";
 import { ArchiveProvider } from "@/components/ArchiveProvider";
 import { QaHistoryProvider } from "@/components/QaHistoryProvider";
-import CursorParticles from "@/components/CursorParticles";
 
 export const metadata: Metadata = {
   title: "Candidate Profile Analysis",
@@ -19,7 +19,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <IdentityProvider>
             <QaHistoryProvider>
               <PortalGate>{children}</PortalGate>
-              <CursorParticles />
+              <ScrollReveal />
             </QaHistoryProvider>
           </IdentityProvider>
         </ArchiveProvider>

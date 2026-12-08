@@ -15,7 +15,7 @@ export default function ResponseForm({request,busy,submit}:{request:Invitation;b
       {(["accept","decline"] as const).map(v=><label key={v}><input type="radio" name="decision" checked={answer===v}
         onChange={()=>setAnswer(v)}/> {v==="accept"?"Accept invitation":"Decline invitation"}</label>)}</div></fieldset>
     {answer==="accept"&&<><label>Availability date (UTC+8)<input type="date" value={day} min={min} max={max} onChange={e=>setDay(e.target.value)}/></label>
-      <fieldset disabled={busy}><legend>Available half-hour slots · {chosen.length} selected</legend>
+      <fieldset disabled={busy}><legend>Available half-hour slots, {chosen.length} selected</legend>
         <div className="coord-slots">{slots.map(s=><label key={s}><input type="checkbox" checked={chosen.includes(s)}
           onChange={e=>setChosen(v=>e.target.checked?[...v,s]:v.filter(i=>i!==s))}/> {timeLabel(s).slice(-5)}</label>)}</div>
         {!slots.length&&<p>No available slots for this date.</p>}</fieldset></>}

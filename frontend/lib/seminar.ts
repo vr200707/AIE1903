@@ -21,11 +21,11 @@ export type Summary = Pick<Seminar, "id" | "profile_id" | "title" | "status" | "
 export type SessionInfo = Pick<Seminar,"id"|"title"|"candidate_name"|"reviewer_name"|"stage"|"status"|"recordings_submitted"|"progress"> & {
   operator:"manager"|"reviewer"; can_operate:boolean; revision:number; scheduled_at?:string};
 export function sessionLabel(s:SessionInfo){
-  if(s.revision)return `Published report · v${s.revision}`;
+  if(s.revision)return `Published report, v${s.revision}`;
   if(!s.recordings_submitted)return `Awaiting ${s.operator} recordings`;
   if(s.status.startsWith("completed"))return "In review";
   if(s.status==="failed")return "Scan needs attention";
-  return `Analysis · ${s.stage.replaceAll("_"," ")}`;
+  return `Analysis, ${s.stage.replaceAll("_"," ")}`;
 }
 export async function seminarRequest<T>(path = "", method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(`/api/seminars${path}`, {method, headers: {"Content-Type": "application/json"},

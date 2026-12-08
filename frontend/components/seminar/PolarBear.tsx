@@ -144,11 +144,11 @@ export default function PolarBear({
             ×
           </button>
           <p className="text-xs font-semibold uppercase tracking-wider text-accent">
-            {lang === "zh" ? `第 ${position + 1}/${total} 步` : `Step ${position + 1}/${total}`} · {stepTitle}
+            {lang === "zh" ? `第 ${position + 1}/${total} 步` : `Step ${position + 1}/${total}`}, {stepTitle}
           </p>
           <p className="mt-2 pr-6 text-sm leading-6 text-ink/80">{tipText}</p>
           <p className="mt-2.5 flex items-center gap-1.5 border-t border-ink/10 pt-2.5 text-xs leading-5 text-accent-deep">
-            <span aria-hidden="true" className="grid h-4.5 w-4.5 shrink-0 place-items-center rounded-full bg-accent/12 text-[10px] font-bold">
+            <span aria-hidden="true" className="grid h-4.5 w-4.5 shrink-0 place-items-center rounded-full bg-accent/12 text-xs font-bold">
               {LANG_LABEL[lang]}
             </span>
             {LANG_HINT[lang]}

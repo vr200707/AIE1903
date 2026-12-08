@@ -3,7 +3,6 @@
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useWorkspaceAccount } from "@/components/PortalGate";
 import { Section } from "@/components/Section";
-import Starfield, { HERO_IMAGE } from "@/components/Starfield";
 import Link from "next/link";
 import {useRouter,useSearchParams} from "next/navigation";
 import { seminarRequest } from "@/lib/seminar";
@@ -134,10 +133,9 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
   function formData(e:FormEvent<HTMLFormElement>) {e.preventDefault();return new FormData(e.currentTarget);}
   function choose(id:string){if(id===selected)return;setSelected(id);setProfile(undefined);setFlow(undefined);setEvidence([]);setAnswers({});setRating("");}
   return <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-8 text-ink md:px-10">
-    <Starfield image={HERO_IMAGE} calm />
     {detail && <Link className="text-sm text-accent" href="/recruitment?tab=progress">← Back to candidate progress</Link>}
     <header className="flex flex-wrap items-start justify-between gap-4">
-      <div><p className="text-sm text-accent">{reviewer?"Reviewer workspace":"Candidate workspace"}{user?" · "+user.name:""}</p>
+      <div><p className="text-sm text-accent">{reviewer?"Reviewer workspace":"Candidate workspace"}{user?", "+user.name:""}</p>
         <h1 className="mt-1 text-4xl font-semibold sm:text-5xl">{detail ? contact?.candidate_name || "Candidate profile" : "Recruitment"}</h1></div>
       <div className="flex flex-wrap items-center gap-2">{user.role!=="manager"&&<><RecruitmentGuide key={user.id} role={user.role}/><Messages user={user} requestedConversation={peer} onClose={()=>{if(peer)router.replace("/recruitment");}}/></>}</div>
     </header>
@@ -152,10 +150,10 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
         {reviewer&&<label className="mb-4 flex items-center gap-2"><input type="checkbox" checked={favorites} onChange={e=>setFavorites(e.target.checked)}/> Show saved résumés</label>}
         <div className="grid gap-3 md:grid-cols-2">
           {items.filter(p=>!reviewer||!favorites||p.favorite).map(p=><article key={p.id} className={card}>
-            <h3 className="font-semibold">{reviewer?p.name:p.filename}</h3><p className="text-sm text-ink/75">{reviewer?[p.school,p.degree,p.stage].filter(Boolean).join(" · "):p.stage}</p>
+            <h3 className="font-semibold">{reviewer?p.name:p.filename}</h3><p className="text-sm text-ink/75">{reviewer?[p.school,p.degree,p.stage].filter(Boolean).join(", "):p.stage}</p>
             <div className="flex flex-wrap gap-2">
               <a className={outline} href={"/api/portal/packages/"+p.id+"/pdf"} target="_blank" rel="noreferrer">View résumé</a>
-              <Link className={outline} href={`/profiles/${p.id}`}>Open profile · {p.analysis_status==="ready"?"Ready":p.analysis_status==="failed"?"Failed":"Generating"}</Link>
+              <Link className={outline} href={`/profiles/${p.id}`}>Open profile, {p.analysis_status==="ready"?"Ready":p.analysis_status==="failed"?"Failed":"Generating"}</Link>
               {reviewer&&<><button className={outline} disabled={busy} onClick={()=>run("/packages/"+p.id+"/favorite?enabled="+!p.favorite,undefined,"PUT")}>{p.favorite?"Unsave":"Save"}</button>
                 {!p.contact_status
                   ? <button className={pill} disabled={busy} onClick={()=>run("/packages/"+p.id+"/invite")}>Send contact invitation</button>
@@ -203,10 +201,10 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
       {contact&&<Section title={reviewer?"Candidate profile":contact.reviewer_name} collapsible={false}>
         <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
           <div className="min-w-0">
-            {detail && <p>{[items.find(p=>p.id===contact.package)?.school,items.find(p=>p.id===contact.package)?.degree,items.find(p=>p.id===contact.package)?.stage].filter(Boolean).join(" · ")}</p>}
-            <p>{detail?<a className="text-accent underline" href={`/api/portal/packages/${contact.package}/pdf`} target="_blank" rel="noreferrer">View résumé</a>:contact.filename}{!reviewer&&[contact.company,contact.reviewer_email].filter(Boolean).map((value,i)=><span key={i}> · {value}</span>)}</p>
+            {detail && <p>{[items.find(p=>p.id===contact.package)?.school,items.find(p=>p.id===contact.package)?.degree,items.find(p=>p.id===contact.package)?.stage].filter(Boolean).join(", ")}</p>}
+            <p>{detail?<a className="text-accent link-btn" href={`/api/portal/packages/${contact.package}/pdf`} target="_blank" rel="noreferrer">View résumé</a>:contact.filename}{!reviewer&&[contact.company,contact.reviewer_email].filter(Boolean).map((value,i)=><span key={i}>, {value}</span>)}</p>
             {!reviewer&&<p className="mt-2 text-sm font-medium text-accent">{progressLabel(contact.progress,false)}</p>}
-            <Link className="text-accent underline" href={`/profiles/${contact.package}`}>Open candidate profile</Link>
+            <Link className="text-accent link-btn" href={`/profiles/${contact.package}`}>Open candidate profile</Link>
           </div>
           {accepted && reviewer && <AvatarPreview contactId={contact.id} name={contact.candidate_name}/>}
         </div>
@@ -216,7 +214,7 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
         </div>}
         {accepted && reviewer && <div className="mt-3 space-y-2">
           {seminars.filter(s=>s.contact_id===contact.id).map(s=><div key={s.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-xl border border-ink/15 bg-white/40 px-4 py-3 text-sm">
-            {s.accepted ? <Link className="text-accent underline" href={`/seminar?session=${encodeURIComponent(s.id)}`}>{s.title}</Link> : <strong>{s.title}</strong>}
+            {s.accepted ? <Link className="text-accent link-btn" href={`/seminar?session=${encodeURIComponent(s.id)}`}>{s.title}</Link> : <strong>{s.title}</strong>}
             <span className="text-slate-600">({s.recordings_submitted?"Recordings submitted":"Awaiting reviewer recordings"})</span>
           </div>)}
           {contact.progress==="interview_confirmed"&&<Link className={outline+" inline-block"} href={`/seminar?contact=${encodeURIComponent(contact.id)}`}>Create offline seminar</Link>}
@@ -224,7 +222,7 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
         {contact.status==="pending"&&reviewer&&<p className="mt-2">Waiting for the candidate to respond.</p>}
       </Section>}
       {accepted&&!!evidence.length&&<details><summary>Historical evidence (read only)</summary>{evidence.map(item=><p key={item.id}>
-        {item.label} · {titleFor(item.state)} {item.url&&<a href={item.url} target="_blank" rel="noreferrer">Link</a>}
+        {item.label}, {titleFor(item.state)} {item.url&&<a href={item.url} target="_blank" rel="noreferrer">Link</a>}
         {item.image&&<a href={`/api/portal/packages/${activePackage}/evidence/${item.id}/image`} target="_blank" rel="noreferrer">Attachment</a>}</p>)}</details>}
       {accepted&&reviewer&&<Section title="Reviewer notes" collapsible={false}><div className="space-y-3">
         <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -237,7 +235,7 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
             <button className={outline+" shrink-0"} disabled={busy}>Save score</button>
           </form>}
         </div>
-        {!!profile?.colleagues.length&&<div className={card}><h3>Company activity</h3>{profile.colleagues.map((p,i)=><p key={i}>{p.name} · {titleFor(p.status)}{p.progress?" · "+titleFor(p.progress):""} · {p.activity} UTC</p>)}</div>}
+        {!!profile?.colleagues.length&&<div className={card}><h3>Company activity</h3>{profile.colleagues.map((p,i)=><p key={i}>{p.name}, {titleFor(p.status)}{p.progress?", "+titleFor(p.progress):""}, {p.activity} UTC</p>)}</div>}
       </div></Section>}
       {accepted&&!flow&&<p role="status">Preparing interview questions…</p>}
       {accepted&&flow&&<Section id="interview" title="Interview" collapsible={false}><div className="space-y-3">
@@ -260,7 +258,7 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
             <label className="block">Interview time (UTC+8)<input className={input} type="datetime-local" name="time" required /></label>
             <label className="block">Interview location<input className={input} name="location" maxLength={300} required /></label>
             <button className={pill} disabled={busy}>Send in-person interview invitation</button></form>}</>}
-        {flow.interview_at&&<div className={card}><h3 className="font-semibold">{flow.booked?"Interview confirmed":"In-person interview invitation"}</h3><p>{localDate(flow.interview_at)} (UTC+8) · {flow.location}</p>
+        {flow.interview_at&&<div className={card}><h3 className="font-semibold">{flow.booked?"Interview confirmed":"In-person interview invitation"}</h3><p>{localDate(flow.interview_at)} (UTC+8), {flow.location}</p>
           {!reviewer&&!flow.booked&&<button className={pill} disabled={busy} onClick={()=>run(root+"/recruitment/confirm")}>Accept interview invitation</button>}</div>}
       </div></Section>}
       </>}

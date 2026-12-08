@@ -3,14 +3,6 @@
 import { useState } from "react";
 import type { ArchiveEntry } from "@/lib/archive";
 
-const STARS = [
-  { left: "12%", top: "30%", size: 2, delay: "0s", dur: "2.6s" },
-  { left: "78%", top: "22%", size: 1.5, delay: "0.8s", dur: "3.0s" },
-  { left: "24%", top: "74%", size: 1.5, delay: "1.4s", dur: "2.2s" },
-  { left: "85%", top: "66%", size: 2, delay: "0.4s", dur: "3.4s" },
-  { left: "55%", top: "12%", size: 1.5, delay: "1.9s", dur: "2.8s" },
-];
-
 /** 星空质感文件夹：标签页 + 主体，中间显示姓名与总分。 */
 export function ArchiveFolder({
   entry,
@@ -40,36 +32,21 @@ export function ArchiveFolder({
               "radial-gradient(130% 140% at 50% 0%, #eaf1f6 0%, #dce8f0 48%, #d7e5ed 100%)",
           }}
         />
-        {STARS.map((s, i) => (
-          <span
-            key={i}
-            aria-hidden="true"
-            className="sf-star pointer-events-none absolute rounded-full bg-ink"
-            style={{
-              left: s.left,
-              top: s.top,
-              width: s.size,
-              height: s.size,
-              animationDelay: s.delay,
-              animationDuration: s.dur,
-            }}
-          />
-        ))}
         <button
           type="button"
           onClick={onClick}
           className="relative z-10 flex w-full cursor-pointer flex-col items-center justify-center gap-1 px-9 pb-3 pt-4"
-          title={`${entry.name}${entry.institution ? ` · ${entry.institution}` : ""}`}
+          title={`${entry.name}${entry.institution ? `, ${entry.institution}` : ""}`}
         >
-          <span className="line-clamp-1 w-full text-center text-[13px] font-semibold leading-tight text-ink/90">
+          <span className="line-clamp-1 w-full text-center text-sm font-semibold leading-tight text-ink/90">
             {entry.name}
           </span>
           <span className="inline-flex items-baseline gap-1 text-accent">
             <b className="text-lg font-semibold leading-none tabular-nums">
               {(entry.score ?? entry.credibility).toFixed(1)}
             </b>
-            <span className="text-[10px] font-normal text-accent">
-              /10 · {entry.score != null ? "Score" : "Credibility"}
+            <span className="text-xs font-normal text-accent">
+              /10, {entry.score != null ? "Score" : "Credibility"}
             </span>
           </span>
         </button>
@@ -79,7 +56,7 @@ export function ArchiveFolder({
             type="button"
             onClick={onOpenInterview}
             title="View per-question interview score"
-            className="relative z-10 mx-2 mb-2 flex w-[calc(100%-16px)] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-accent/20 bg-accent/[0.07] px-2 py-1 text-[10px] font-medium text-accent transition hover:border-accent/40 hover:bg-accent/[0.12]"
+            className="relative z-10 mx-2 mb-2 flex w-[calc(100%-16px)] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-accent/20 bg-accent/[0.07] px-2 py-1 text-xs font-medium text-accent transition hover:border-accent/40 hover:bg-accent/[0.12]"
           >
             <svg
               viewBox="0 0 16 16"
@@ -99,7 +76,7 @@ export function ArchiveFolder({
                 : "—"}
             </b>
             <span className="text-accent/70 tabular-nums">
-              · {interviewScore.answeredCount}/{interviewScore.totalCount}
+             , {interviewScore.answeredCount}/{interviewScore.totalCount}
             </span>
           </button>
         )}
@@ -128,7 +105,7 @@ export function ArchiveFolder({
 
       {confirming && (
         <div className="absolute inset-x-1 bottom-1 top-[12px] z-30 flex flex-col justify-center rounded-md border border-rose-300/20 bg-[#eaf1f6]/95 px-3 py-2 shadow-xl">
-          <p className="text-center text-[11px] text-ink/75">Remove from history?</p>
+          <p className="text-center text-xs text-ink/75">Remove from history?</p>
           <div className="mt-2 flex justify-center gap-1.5">
             <button
               type="button"

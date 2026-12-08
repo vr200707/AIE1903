@@ -13,7 +13,7 @@ function ResultsList(){
   return <>{round&&<Link href="/manager/results">All rounds</Link>}
     <p role="status">{error||(!data?"Loading results…":`${data.length} confirmed seminars`)}</p>
     {data?.map(r=><article key={r.id}><div className="coord-row"><h2>{r.round_name}</h2><span>{timeLabel(r.scheduled!)} UTC+8</span></div>
-      <p>{r.candidate_name} · {r.reviewer_name}</p><p>{sessionLabel(r.session)}</p>
+      <p>{r.candidate_name}, {r.reviewer_name}</p><p>{sessionLabel(r.session)}</p>
       <Link href={`/manager/results/${r.id}`}>{r.session.recordings_submitted?"Open analysis workspace":"Submit seminar recordings"}</Link></article>)}</>;
 }
 export function Results(){return <Suspense><ResultsList/></Suspense>;}
