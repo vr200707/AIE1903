@@ -15,7 +15,9 @@ export type Delivery = {id:string;recipient:string;subject:string;status:string;
 export function afterSignIn(role:Person["role"], next:string|null) {
   if (next && (next==="/faculty" || /^\/faculty\/[a-f0-9]{32}$/.test(next) ||
     /^\/profiles\/[a-f0-9]{32}(?:\?note=[a-f0-9]{32})?$/.test(next) ||
-    (role!=="manager" && /^\/recruitment\?(?:contact|conversation)=[a-f0-9]{32}(?:#interview)?$/.test(next)) ||
+    (role!=="manager" && /^\/recruitment\?(?:contact|conversation)=[a-f0-9]{32}(?:#interview|#evidence-review)?$/.test(next)) ||
+    (role==="candidate" && next==="/personal-profile") ||
+    (role==="reviewer" && /^\/career-model\?contact=[a-f0-9]{32}$/.test(next)) ||
     (role!=="manager" && (/^\/requests\/[a-f0-9]{32}$/.test(next) || /^\/seminar\?session=sem_[a-f0-9]{32}$/.test(next))) ||
     (role!=="manager" && ["/seminar","/seminar?tab=invitations"].includes(next)) ||
     (role==="manager" && (/^\/manager\/results(?:\/[a-f0-9]{32}|\?round=[a-f0-9]{32})$/.test(next) ||

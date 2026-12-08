@@ -11,12 +11,12 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
-from openai import APIConnectionError, APIStatusError, APITimeoutError
+from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAIError
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from pypdf import PdfReader
 
-from app import interview_service, preinterview, workflow_service as workflow
+from app import evidence_review, interview_service, personal_profile, preinterview, seminar_store, workflow_service as workflow
 from app.career_model import assign_avatar_model, candidate_avatar_variant, display_cards, sample_model
 from app.cv_images import extract_cv_images
 from app.extractor import extract_profile
@@ -47,6 +47,7 @@ class CompanyDetails(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     positions: list[HiringPosition] = Field(min_length=1)
     website: HttpUrl
+    description: str | None = Field(default=None, max_length=4000)
 
     @field_validator("website")
     @classmethod
@@ -56,7 +57,7 @@ class CompanyDetails(BaseModel):
         return website
 
     def store_fields(self):
-        return {"name": self.name, "website": str(self.website),
+        return {"name": self.name, "website": str(self.website), "description": self.description,
                 "positions": [(position.title, position.description) for position in self.positions]}
 
 
@@ -142,6 +143,17 @@ class Text(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 
 
+class InvitationPosition(HiringPosition):
+    index: int = Field(ge=0, strict=True)
+
+
+class ContactInvitation(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    company_code: str = Field(min_length=1, max_length=32)
+    company_description: str | None = Field(default=None, min_length=1, max_length=4000)
+    positions: list[InvitationPosition] = Field(min_length=1)
+
+
 class InterviewInvite(BaseModel):
     time: datetime
     location: str = Field(min_length=1, max_length=300)
@@ -183,6 +195,40 @@ def logout(request: Request,response: Response):
 @router.get("/me")
 def me(user=User):
     return user
+
+
+@router.get("/me/personal-profile")
+def personal_profile_form(user=User):
+    role_required(user, "candidate")
+    with db() as conn:
+        row = conn.execute("SELECT introduction FROM candidate_personal_profiles WHERE account_id=?",
+                           (user["id"],)).fetchone()
+    return {"completed": row is not None, "introduction": row["introduction"] if row else "",
+            "prompts": [] if row else personal_profile.PROMPTS}
+
+
+@router.post("/me/personal-profile", status_code=201)
+def submit_personal_profile(body: personal_profile.Submission, user=User):
+    role_required(user, "candidate")
+    axes = personal_profile.axes_for(body.ratings)
+    with db() as conn:
+        added = conn.execute("""INSERT INTO candidate_personal_profiles(account_id,axes_json,introduction) VALUES (?,?,?)
+                                ON CONFLICT(account_id) DO NOTHING""",
+                             (user["id"], json.dumps(axes), body.introduction)).rowcount
+        if not added:
+            raise HTTPException(409, "You have already submitted this questionnaire.")
+    return {"completed": True, "introduction": body.introduction, "prompts": []}
+
+
+@router.put("/me/personal-profile/introduction")
+def edit_personal_introduction(body: personal_profile.Introduction, user=User):
+    role_required(user, "candidate")
+    with db() as conn:
+        updated = conn.execute("UPDATE candidate_personal_profiles SET introduction=? WHERE account_id=?",
+                               (body.introduction, user["id"])).rowcount
+        if not updated:
+            raise HTTPException(409, "Complete your questionnaire before editing your introduction.")
+    return {"completed": True, "introduction": body.introduction, "prompts": []}
 
 
 class RecruitmentGuidePreference(BaseModel):
@@ -403,21 +449,52 @@ def contact_company(ident: str, response: Response, user=User):
     response.headers["Cache-Control"] = "private, no-store"
     with db() as conn:
         contact = contact_for(conn, ident, user, "accepted")
-        company = conn.execute("SELECT name, website FROM companies WHERE code=?", (contact["company"],)).fetchone()
+        invitation = conn.execute("""SELECT contact_invitation_json FROM messages WHERE contact=?
+                                   AND contact_invitation_json IS NOT NULL""", (ident,)).fetchone()
+        if invitation:
+            snapshot = json.loads(invitation["contact_invitation_json"])
+            return {**snapshot["company"], "positions": snapshot["positions"]}
+        company = conn.execute("SELECT name, website, description FROM companies WHERE code=?", (contact["company"],)).fetchone()
         if company is None:
             return None
         return {**dict(company), "positions": company_positions(conn, contact["company"])}
 
 
+def invitation_snapshot(conn, body, user):
+    company = conn.execute("SELECT name, website, description FROM companies WHERE code=?",
+                           (body.company_code,)).fetchone()
+    if not company or (body.company_code != user["company"] and
+                       not company_manager(conn, body.company_code, user["id"])):
+        raise HTTPException(403, "Choose a company you belong to.")
+    positions = company_positions(conn, body.company_code)
+    indices = {position.index for position in body.positions}
+    if len(indices) != len(body.positions):
+        raise HTTPException(422, "Choose each position only once.")
+    if any(position.index >= len(positions) or positions[position.index]["title"] != position.title
+           for position in body.positions):
+        raise HTTPException(409, "The hiring positions changed. Reopen the invitation and choose again.")
+    description = body.company_description or company["description"]
+    if not description:
+        raise HTTPException(422, "Enter a short company description for the invitation.")
+    return {"company": {**dict(company), "description": description},
+            "positions": [position.model_dump(exclude={"index"}) for position in body.positions]}
+
+
 @router.post("/packages/{ident}/invite")
-def invite(ident: str,user=User):
+def invite(ident: str, body: ContactInvitation | None = None, user=User):
     role_required(user,"reviewer")
     with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         get_package(conn,ident,user)
         added=conn.execute("INSERT OR IGNORE INTO contacts(id,reviewer,package) VALUES (?,?,?)",(uid(),user["id"],ident)).rowcount
         row=conn.execute("SELECT id FROM contacts WHERE reviewer=? AND package=?",(user["id"],ident)).fetchone()
         contact=contact_for(conn,row["id"],user)
-        if added:
+        if added and body:
+            snapshot = invitation_snapshot(conn, body, user)
+            record_message(conn, contact["id"], user,
+                           "I’m interested in your profile and think you could be a good fit for the following positions at our company.",
+                           contact_invitation=snapshot)
+        elif added:
             contact_notice(conn, contact, user, "Recruitment contact invitation", "invite")
         return dict(contact)
 
@@ -446,16 +523,21 @@ def messages(ident: str,user=User):
                     JOIN accounts a ON a.id=m.sender WHERE m.contact=? ORDER BY m.id""",(ident,))]
 
 
-def record_message(conn, contact_id, user, text, *, evidence_quote=None, evidence_id=None):
+def record_message(conn, contact_id, user, text, *, evidence_quote=None, evidence_id=None, written_invitation=False,
+                   contact_invitation=None):
     text = text.strip()
     if not text:
         raise HTTPException(422, "Enter a message.")
-    cursor = conn.execute("INSERT INTO messages(contact,sender,body,evidence_quote,evidence_id) VALUES (?,?,?,?,?)",
-                          (contact_id, user["id"], text, evidence_quote, evidence_id))
-    contact=contact_for(conn,contact_id,user,"accepted")
+    contact=contact_for(conn,contact_id,user,"pending" if contact_invitation else "accepted")
+    cursor = conn.execute("""INSERT INTO messages(contact,sender,body,evidence_quote,evidence_id,written_invitation,contact_invitation_json)
+                            VALUES (?,?,?,?,?,?,?)""",
+                          (contact_id, user["id"], text, evidence_quote, evidence_id, written_invitation,
+                           json.dumps(contact_invitation, ensure_ascii=False) if contact_invitation else None))
     peer=contact["owner"] if user["id"]==contact["reviewer"] else contact["reviewer"]
-    notice(conn,peer,"New message from "+user["name"],"/recruitment?conversation="+user["id"],
-           f"message:{cursor.lastrowid}")
+    if not written_invitation:
+        subject = "Recruitment contact invitation" if contact_invitation else "New message from " + user["name"]
+        notice(conn,peer,subject,"/recruitment?conversation="+user["id"],
+               f"message:{cursor.lastrowid}")
     conn.execute("UPDATE contacts SET activity=CURRENT_TIMESTAMP WHERE id=?", (contact_id,))
     return dict(conn.execute("SELECT id,sender,body,created,evidence_quote FROM messages WHERE id=?",
                              (cursor.lastrowid,)).fetchone())
@@ -469,16 +551,18 @@ def send(ident: str, body: Text, user=User):
     return {"ok": True}
 
 
-def conversation_contacts(conn, user, person_id=None):
-    """Return accepted contact IDs and their peer account, including multiple résumés."""
+def conversation_contacts(conn, user, person_id=None, *, accepted_only=False):
+    """Find accepted contacts and visible recruitment invitations for this account."""
     return conn.execute("""
-        SELECT c.id, c.activity, peer.id AS peer_id, peer.name AS peer_name
+        SELECT c.id, c.status, c.activity, peer.id AS peer_id, peer.name AS peer_name
         FROM contacts c JOIN packages p ON p.id=c.package
         JOIN accounts peer ON peer.id=CASE WHEN c.reviewer=? THEN p.owner ELSE c.reviewer END
-        WHERE c.status='accepted' AND (c.reviewer=? OR p.owner=?)
+        WHERE (c.status='accepted' OR (NOT ? AND EXISTS (
+            SELECT 1 FROM messages m WHERE m.contact=c.id AND m.contact_invitation_json IS NOT NULL
+        ))) AND (c.reviewer=? OR p.owner=?)
           AND (? IS NULL OR peer.id=?)
         ORDER BY c.activity DESC, c.id
-    """, (user["id"], user["id"], user["id"], person_id, person_id)).fetchall()
+    """, (user["id"], accepted_only, user["id"], user["id"], person_id, person_id)).fetchall()
 
 
 @router.get("/messages/conversations")
@@ -488,14 +572,18 @@ def conversation_list(user=User):
         for contact in conversation_contacts(conn, user):
             peer_id = contact["peer_id"]
             conversation = conversations.setdefault(peer_id, {
-                "id": peer_id, "name": contact["peer_name"], "last_message": None, "unread": 0,
+                "id": peer_id, "name": contact["peer_name"], "last_message": None, "unread": 0, "can_send": False,
             })
+            accepted = contact["status"] == "accepted"
+            conversation["can_send"] |= accepted
             conversation["unread"] += conn.execute("""SELECT count(*) FROM messages WHERE contact=?
+                AND (? OR contact_invitation_json IS NOT NULL)
                 AND sender=? AND id>COALESCE((SELECT last_id FROM message_reads WHERE account=? AND peer=?),0)""",
-                (contact["id"],peer_id,user["id"],peer_id)).fetchone()[0]
+                (contact["id"],accepted,peer_id,user["id"],peer_id)).fetchone()[0]
             latest = conn.execute("""
-                SELECT id, sender, body, created FROM messages WHERE contact=? ORDER BY id DESC LIMIT 1
-            """, (contact["id"],)).fetchone()
+                SELECT id, sender, body, created FROM messages
+                WHERE contact=? AND (? OR contact_invitation_json IS NOT NULL) ORDER BY id DESC LIMIT 1
+            """, (contact["id"], accepted)).fetchone()
             previous = conversation["last_message"]
             if latest and (previous is None or latest["id"] > previous["id"]):
                 conversation["last_message"] = dict(latest)
@@ -508,21 +596,37 @@ def conversation_history(person_id: str, user=User):
         contacts = conversation_contacts(conn, user, person_id)
         if not contacts:
             raise HTTPException(404, "Conversation not found.")
-        return [dict(row) for row in conn.execute("""
-            SELECT m.id, m.sender, m.body, m.created, m.evidence_quote, e.state AS evidence_state
+        rows = conn.execute("""
+            SELECT m.id, m.sender, m.body, m.created, m.evidence_quote, e.state AS evidence_state,
+                   e.url AS evidence_url,
+                   CASE WHEN e.image IS NOT NULL THEN '/api/portal/packages/' || c.package || '/evidence/' || e.id || '/image'
+                        END AS evidence_image,
+                   CASE WHEN m.written_invitation THEN m.contact END AS written_contact,
+                   m.contact_invitation_json, m.contact AS contact_id, c.status AS contact_status
             FROM messages m JOIN contacts c ON c.id=m.contact JOIN packages p ON p.id=c.package
             LEFT JOIN evidence e ON e.package=c.package AND e.id=m.evidence_id
-            WHERE c.status='accepted'
+            WHERE (c.status='accepted' OR m.contact_invitation_json IS NOT NULL)
               AND ((c.reviewer=? AND p.owner=?) OR (c.reviewer=? AND p.owner=?))
             ORDER BY m.id
-        """, (user["id"], person_id, person_id, user["id"]))]
+        """, (user["id"], person_id, person_id, user["id"]))
+        result = []
+        for row in rows:
+            message = dict(row)
+            snapshot = message.pop("contact_invitation_json")
+            contact_id = message.pop("contact_id")
+            contact_status = message.pop("contact_status")
+            if snapshot:
+                message["contact_invitation"] = {**json.loads(snapshot), "contact_id": contact_id, "status": contact_status}
+            result.append(message)
+        return result
 
 
 @router.post("/messages/conversations/{person_id}/read")
 def read_conversation(person_id: str, through: int, user=User):
     with db() as conn:
         if not conn.execute("""SELECT 1 FROM messages m JOIN contacts c ON c.id=m.contact
-            JOIN packages p ON p.id=c.package WHERE m.id=? AND m.sender=? AND c.status='accepted'
+            JOIN packages p ON p.id=c.package WHERE m.id=? AND m.sender=?
+            AND (c.status='accepted' OR m.contact_invitation_json IS NOT NULL)
             AND ((p.owner=? AND c.reviewer=?) OR (c.reviewer=? AND p.owner=?))""",
             (through,person_id,user["id"],person_id,user["id"],person_id)).fetchone():
             raise HTTPException(404,"Message not found in this conversation.")
@@ -534,7 +638,7 @@ def read_conversation(person_id: str, through: int, user=User):
 @router.post("/messages/conversations/{person_id}")
 def send_direct_message(person_id: str, body: Text, user=User):
     with db() as conn:
-        contacts = conversation_contacts(conn, user, person_id)
+        contacts = conversation_contacts(conn, user, person_id, accepted_only=True)
         if not contacts:
             raise HTTPException(404, "Conversation not found.")
         return record_message(conn, contacts[0]["id"], user, body.text)
@@ -681,6 +785,9 @@ def career_model(ident: str, preview: bool = False, user=User):
         contact = contact_for(conn, ident, user, "accepted")
         package = get_package(conn, contact["package"], user)
         model_id = assign_avatar_model(conn, contact["owner"])
+        personal = None if preview else conn.execute(
+            "SELECT axes_json,introduction FROM candidate_personal_profiles WHERE account_id=?",
+            (contact["owner"],)).fetchone()
 
     candidate = {"id": contact["owner"], "name": contact["candidate_name"], "avatarModelId": model_id}
     if preview:
@@ -692,6 +799,8 @@ def career_model(ident: str, preview: bool = False, user=User):
     subtitle = sample["subtitle"] if sample else (analyzed or {}).get("basic_info", {}).get("position")
     return {
         "candidate": candidate,
+        "personalProfile": {"axes": json.loads(personal["axes_json"]), "introduction": personal["introduction"]}
+        if personal else None,
         "resume": {
             "id": package["id"],
             "analysisStatus": package["analysis_status"],
@@ -866,25 +975,6 @@ def note_attachment(ident: str, note_id: str, user=User):
                     "X-Content-Type-Options":"nosniff","Content-Security-Policy":"sandbox; default-src 'none'"})
 
 
-def request_evidence(contact_id: str, evidence_id: str, user=User):
-    role_required(user, "reviewer")
-    with db() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        contact = contact_for(conn, contact_id, user, "accepted")
-        item = conn.execute("SELECT label,state FROM evidence WHERE package=? AND id=?",
-                            (contact["package"], evidence_id)).fetchone()
-        if item is None:
-            raise HTTPException(404, "Evidence item not found.")
-        if item["state"] not in {"pending", "resubmit"}:
-            raise HTTPException(409, "This item is no longer awaiting evidence.")
-        record_message(
-            conn, contact_id, user,
-            "Could you please share any supporting evidence for this item, such as a link or a screenshot? I’d appreciate the chance to learn more.",
-            evidence_quote=item["label"], evidence_id=evidence_id,
-        )
-        return {"recipientId": contact["owner"]}
-
-
 def evidence_allowed(conn,package,user):
     if user["role"] not in {"candidate", "reviewer"}:
         raise HTTPException(403, "Recruitment evidence is available only to recruitment participants.")
@@ -955,6 +1045,7 @@ def add_evidence(package: str, ident: str, url: str=Form(""), unavailable: bool=
     return {"ok": True}
 
 
+@router.post("/messages/evidence/{message_id}/respond")
 def respond_to_evidence(message_id: int, url: str=Form(""), unavailable: bool=Form(False),
                         image: UploadFile | None=File(None), user=User):
     role_required(user, "candidate")
@@ -1056,6 +1147,143 @@ def stored_interview_time(value):
     return scheduled.astimezone(timezone.utc)
 
 
+class EvidenceReviewRequest(BaseModel):
+    focuses: list[str] = Field(min_length=3, max_length=5)
+    rate_importance: bool = False
+
+    @field_validator("focuses")
+    @classmethod
+    def validate_focuses(cls, values):
+        if len(set(values)) != len(values) or not set(values) <= evidence_review.FOCUS.keys():
+            raise ValueError("Choose three to five different competencies.")
+        return values
+
+
+def reviewed_claims(conn, row, focuses):
+    profile, supporting = evidence_review_inputs(conn, row)
+    checked = [item["label"] for item in supporting]
+    result = evidence_review.build_review(profile, focuses, [], [], checked, use_ai=False)
+    for item in result["items"] + result["alternatives"]:
+        item["id"] = token_hash("source-gap:" + evidence_review.key(item["claim"]))
+    return result
+
+
+def existing_evidence_request(conn, row, item):
+    search_note = next((ref["excerpt"] for ref in item["sources"]
+                        if ref["evidence_status"] == "not_found_public"), None)
+    return conn.execute("""SELECT e.id,e.state,EXISTS(
+                               SELECT 1 FROM messages m WHERE m.contact=? AND m.evidence_id=e.id
+                           ) AS requested
+                           FROM evidence e WHERE e.package=? AND (e.id=? OR e.label=?)
+                           ORDER BY (e.id=?) DESC LIMIT 1""",
+                        (row["id"], row["package"], item["id"], search_note, item["id"])).fetchone()
+
+
+@router.post("/contacts/{ident}/recruitment/evidence-review")
+def recruitment_evidence_review(ident: str, body: EvidenceReviewRequest, user=User):
+    role_required(user, "reviewer")
+    row = linked_case(ident, user)
+    with db() as conn:
+        result = reviewed_claims(conn, row, body.focuses)
+        items = result["items"] + result["alternatives"]
+        for item in items:
+            item.pop("question")
+            existing = existing_evidence_request(conn, row, item)
+            item["request_state"] = existing["state"] if existing and (
+                existing["requested"] or existing["state"] not in {"pending", "resubmit"}
+            ) else None
+        conn.execute("""INSERT INTO evidence_review_focus(contact,focuses_json) VALUES (?,?)
+                        ON CONFLICT(contact) DO UPDATE SET focuses_json=excluded.focuses_json""",
+                     (ident, json.dumps(body.focuses)))
+        positions = company_positions(conn, row["company"]) if body.rate_importance and row["company"] else []
+    if body.rate_importance and items:
+        role = workflow.get_case(row["case_id"]).get("role_context") or ""
+        if not role and len(positions) == 1:
+            role = f'{positions[0]["title"]}. {positions[0]["description"]}'
+        try:
+            items = evidence_review.rate_gap_importance(items, body.focuses, role)
+        except (OpenAIError, ValueError):
+            raise HTTPException(503, "DeepSeek could not complete the importance ratings. Try again.") from None
+    return {"items": items[:evidence_review.LIMIT], "alternatives": items[evidence_review.LIMIT:]}
+
+
+@router.post("/contacts/{ident}/recruitment/evidence-review/{gap_id}/request")
+def request_review_evidence(ident: str, gap_id: str, user=User):
+    role_required(user, "reviewer")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = contact_for(conn, ident, user, "accepted")
+        if not row["case_id"]:
+            raise HTTPException(404, "Recruitment has not started.")
+        focus = conn.execute("SELECT focuses_json FROM evidence_review_focus WHERE contact=?", (ident,)).fetchone()
+        if not focus:
+            raise HTTPException(409, "Refresh the evidence review before requesting proof.")
+        result = reviewed_claims(conn, row, json.loads(focus["focuses_json"]))
+        item = next((item for item in result["items"] + result["alternatives"] if item["id"] == gap_id), None)
+        if item is None:
+            raise HTTPException(409, "This claim no longer needs a request. Refresh the evidence review.")
+        existing = existing_evidence_request(conn, row, item)
+        if existing:
+            if existing["state"] not in {"pending", "resubmit"}:
+                raise HTTPException(409, "The candidate has already responded to this item.")
+            if existing["requested"]:
+                return {"recipientId": row["owner"], "state": existing["state"]}
+            evidence_id = existing["id"]
+        else:
+            evidence_id = item["id"]
+            conn.execute("INSERT INTO evidence(package,id,label) VALUES (?,?,?)",
+                         (row["package"], evidence_id, item["claim"]))
+        record_message(conn, ident, user,
+                       "Could you please share a link or a screenshot that supports this item? Thank you.",
+                       evidence_quote=item["claim"], evidence_id=evidence_id)
+        return {"recipientId": row["owner"], "state": existing["state"] if existing else "pending"}
+
+
+def evidence_review_inputs(conn, row):
+    analysis = conn.execute("SELECT analysis FROM packages WHERE id=?", (row["package"],)).fetchone()[0]
+    supporting = conn.execute("""SELECT label,state FROM evidence WHERE package=?
+                                 AND (state='verified' OR (state='submitted' AND (url IS NOT NULL OR image IS NOT NULL)))
+                                 ORDER BY state DESC""", (row["package"],)).fetchall()
+    profile = json.loads(analysis)["profile"] if analysis else workflow.profile_snapshot_for_case(row["case_id"])
+    return profile, supporting
+
+
+@router.post("/contacts/{ident}/recruitment/follow-ups")
+def recruitment_follow_ups(ident: str,user=User):
+    role_required(user, "reviewer")
+    row = linked_case(ident, user)
+    cid = row["case_id"]
+    case = workflow.get_case(cid)
+    if case["status"] not in {"pre_interview", "scheduling", "scheduled"}:
+        raise HTTPException(409, "Wait for the candidate’s written answers before requesting follow-ups.")
+    written = preinterview.details(cid)
+    if not written.get("report"):
+        raise HTTPException(409, "Wait for the candidate’s written answers before requesting follow-ups.")
+    with db() as conn:
+        profile, supporting = evidence_review_inputs(conn, row)
+        saved = conn.execute("SELECT focuses_json FROM evidence_review_focus WHERE contact=?", (ident,)).fetchone()
+    focuses = json.loads(saved["focuses_json"]) if saved else evidence_review.DEFAULT_FOCUSES
+    materials = [{"type": "candidate evidence", "state": item["state"], "claim": item["label"][:250]}
+                 for item in supporting[:10]]
+    answers = written["report"]["answers"]
+    materials += [{"type": "written answer", "question": q["text"][:160], "answer": answers[q["question_id"]][:450]}
+                  for q in written["questions"][:8] if q["question_id"] in answers]
+    for session in seminar_store.list_sessions(row["package"]):
+        if session.get("contact_id") != ident or session.get("reviewer_id") != user["id"]:
+            continue
+        cues = session.get("full_transcript") or session.get("transcript") or []
+        if cues:
+            excerpt = " ".join(cue.get("text", "") for cue in cues if isinstance(cue, dict))
+            materials.append({"type": "partial seminar transcript", "text": excerpt[:1400]})
+            break
+    result = evidence_review.build_review(profile, focuses, materials, [q["text"] for q in written["questions"]],
+                                          [item["label"] for item in supporting],
+                                          use_ai=os.getenv("WORKFLOW_REPORT_MODE") != "offline")
+    return {"mode": result["mode"], "questions": [
+        {"id": item["id"], "claim": item["claim"], "question": item["question"]} for item in result["items"]
+    ]}
+
+
 @router.get("/contacts/{ident}/recruitment")
 def recruitment(ident: str,user=User):
     row=linked_case(ident,user)
@@ -1081,6 +1309,9 @@ def finalize(ident: str,user=User):
         conn.execute("BEGIN IMMEDIATE")
         row=contact_for(conn,ident,user,"accepted")
         result=preinterview.finalize(row["case_id"])
+        record_message(conn, ident, user,
+                       "Please answer the written interview questions so I can review your responses before scheduling an interview.",
+                       written_invitation=True)
         contact_notice(conn,row,user,"Written questions are ready","written","#interview")
         return result
 
@@ -1153,6 +1384,25 @@ def rate(ident: str,rating: float,user=User):
         conn.execute("INSERT INTO ratings VALUES (?,?) ON CONFLICT(contact) DO UPDATE SET rating=excluded.rating",
                      (ident,rating))
     return {"rating":rating}
+
+
+@router.post("/contacts/{ident}/recruitment/questions")
+def add_recruitment_question(ident: str, body: Text, user=User):
+    role_required(user, "reviewer")
+    cid = linked_case(ident, user)["case_id"]
+    text = body.text.strip()
+    if not text or len(text) > 1200:
+        raise HTTPException(422, "Enter a question with 1 to 1,200 characters.")
+    with preinterview.transaction() as conn:
+        case = preinterview.case_at(conn, cid, "question_review")
+        existing = workflow.get_current_question_set(cid)["questions"]
+        if any(evidence_review.key(question["text"]) == evidence_review.key(text) for question in existing):
+            return {"ok": True}
+        try:
+            interview_service.add_question(case["question_set_id"], {"text": text})
+        except interview_service.InterviewWorkflowError as exc:
+            raise HTTPException(409, exc.detail) from exc
+    return {"ok": True}
 
 
 @router.patch("/contacts/{ident}/recruitment/questions/{question_id}")

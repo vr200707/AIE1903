@@ -696,6 +696,28 @@ class CoordinationTests(unittest.TestCase):
         row,=self.m.get(M+"/requests").json()
         self.assertEqual(row["package"],selected)
 
+    def test_personal_interests_are_submitted_once_and_visible_only_in_connected_reviewer_view(self):
+        path = P+"/me/personal-profile"
+        self.assertFalse(self.c.get(path).json()["completed"])
+        self.assertEqual(self.r.get(path).status_code,403)
+        ratings = [1, 3] + [5] * 10
+        submitted = self.c.post(path,json={"ratings":ratings,"introduction":"I enjoy making things."})
+        submitted.raise_for_status()
+        self.assertNotIn("axes",submitted.json())
+        self.assertEqual(self.c.post(path,json={"ratings":ratings}).status_code,409)
+        self.assertEqual(self.c.put(path+"/introduction",json={"introduction":"字"*101}).status_code,422)
+        self.c.put(path+"/introduction",json={"introduction":"I enjoy building models."}).raise_for_status()
+        package=self.c.get(P+"/packages").json()[0]["id"]
+        ident=self.r.post(f"{P}/packages/{package}/invite").json()["id"]
+        model=f"{P}/contacts/{ident}/career-model"
+        self.assertEqual(self.r.get(model).status_code,409)
+        self.c.post(f"{P}/contacts/{ident}/respond?accept=true").raise_for_status()
+        self.assertEqual(self.c.get(model).status_code,403)
+        profile=self.r.get(model).json()["personalProfile"]
+        self.assertEqual(profile["introduction"],"I enjoy building models.")
+        self.assertEqual(profile["axes"][0],{"id":"crafting","label":"Crafting","score":2.0})
+        self.assertNotIn("personalProfile",self.r.get(model+"?preview=true").json())
+
     def test_interview_and_message_receipts(self):
         pkg=self.c.get(P+"/packages").json()[0]["id"]
         ident=self.r.post(f"{P}/packages/{pkg}/invite").json()["id"]
@@ -709,11 +731,46 @@ class CoordinationTests(unittest.TestCase):
         qs=self.r.get(root+"/recruitment").json()["questions"]
         self.assertTrue(all(not q["source_claims"] for q in qs))
         self.assertEqual(len(qs),3)
+        review_url=root+"/recruitment/evidence-review"
+        review_request={"focuses":["research_impact","ownership_leadership","evidence_clarity"]}
+        self.assertEqual(self.c.post(review_url,json=review_request).status_code,403)
+        self.assertEqual(self.r.post(review_url,json=review_request).json()["items"],[])
+        followups_url=root+"/recruitment/follow-ups"
+        self.assertEqual(self.r.post(followups_url).status_code,409)
+        self.assertEqual(self.c.post(followups_url).status_code,403)
+        questions_url=root+"/recruitment/questions"
+        follow_up={"text":"How did you replicate that result?"}
+        self.assertEqual(self.c.post(questions_url,json=follow_up).status_code,403)
+        self.r.post(questions_url,json=follow_up).raise_for_status()
+        self.r.post(questions_url,json=follow_up).raise_for_status()
+        qs=self.r.get(root+"/recruitment").json()["questions"]
+        self.assertEqual([q["text"] for q in qs].count(follow_up["text"]),1)
         self.r.post(root+"/recruitment/finalize").raise_for_status()
+        self.assertEqual(self.r.post(questions_url,json={"text":"Is the draft still open?"}).status_code,409)
+        self.assertEqual(self.r.post(root+"/recruitment/finalize").status_code,409)
+        conversations=P+"/messages/conversations"
+        history=conversations+"/"+self.rid
+        invitation,=self.c.get(history).json()
+        self.assertEqual(invitation["sender"],self.rid)
+        self.assertEqual(invitation["written_contact"],ident)
+        self.assertIn("answer the written interview questions",invitation["body"])
+        self.assertEqual(self.c.get(conversations).json()[0]["unread"],1)
+        self.c.post(history+f"/read?through={invitation['id']}").raise_for_status()
         future=(datetime.now(timezone.utc)+timedelta(days=3)).astimezone(coordination.KL).isoformat()
         invite={"time":future,"location":"Room 1"}
         self.assertEqual(self.r.post(root+"/recruitment/interview",json=invite).status_code,409)
+        self.assertEqual(self.r.post(followups_url).status_code,409)
         self.c.post(root+"/recruitment/answers",json={"answers":{q["question_id"]:"My evidence" for q in qs}}).raise_for_status()
+        profile={"candidate":{"publications_impact":{"publications":[{
+            "title":"Evaluation study","year":2024,"evidence":[{"evidence_status":"not_found_public"}],
+        }]}}}
+        with portal_store.db() as conn:
+            conn.execute("UPDATE packages SET analysis=? WHERE id=?",(json.dumps({"profile":profile}),pkg))
+        evidence_item,=self.r.post(review_url,json=review_request).json()["items"]
+        self.assertNotIn("question",evidence_item)
+        suggestion,=self.r.post(followups_url).json()["questions"]
+        self.assertEqual(suggestion["claim"],evidence_item["claim"])
+        self.assertTrue(suggestion["question"].endswith("?"))
         self.assertEqual(self.r.post(root+"/recruitment/interview",json={**invite,"time":"2000-01-01T01:00+08:00"}).status_code,422)
         for location in ("Room 1","Room 2","Room 2"):
             self.r.post(root+"/recruitment/interview",json={**invite,"location":location}).raise_for_status()
@@ -731,9 +788,8 @@ class CoordinationTests(unittest.TestCase):
         self.assertEqual(sum(n["path"].endswith("#interview") for n in notices),4)
         self.assertEqual(sum(n["subject"]=="Interview confirmed" for n in self.r.get(P+"/notifications").json()),1)
         self.r.post(root+"/messages",json={"text":"Hello"}).raise_for_status()
-        conversations=P+"/messages/conversations"
-        history=conversations+"/"+self.rid
-        msg=self.c.get(history).json()[0]
+        msg=self.c.get(history).json()[-1]
+        self.assertIsNone(msg["written_contact"])
         self.assertEqual(self.c.get(conversations).json()[0]["unread"],1)
         self.c.post(P+"/logout").raise_for_status()
         self.c.post(P+"/login",json={"role":"candidate","email":"candidate@example.test","password":"example-password"}).raise_for_status()
@@ -741,6 +797,105 @@ class CoordinationTests(unittest.TestCase):
         self.c.post(history+f"/read?through={msg['id']}").raise_for_status()
         self.assertEqual(self.c.get(conversations).json()[0]["unread"],0)
         self.assertEqual(self.c.get(P+"/notifications").json()[0]["path"],"/recruitment?conversation="+self.rid)
+
+    def test_role_invitation_is_visible_in_chat_before_acceptance(self):
+        package = self.c.get(P + "/packages").json()[0]["id"]
+        company = {
+            "code": "orbit", "name": "Orbit", "website": "https://orbit.example.test",
+            "description": "A research and design studio.",
+            "positions": [{"title": "Researcher", "description": "Run studies."},
+                          {"title": "Designer", "description": "Build prototypes."}],
+        }
+        self.r.post(P + "/companies", json={**company, "reviewer_ids": [self.rid]}).raise_for_status()
+        invite = P + f"/packages/{package}/invite"
+        history = P + "/messages/conversations/" + self.rid
+        roles = [{"index": 0, "title": "Researcher", "description": "Lead accessibility studies."},
+                 {"index": 1, "title": "Designer", "description": "Build prototypes."}]
+        payload = {"company_code": company["code"], "positions": roles}
+        other, other_id = self.register("reviewer", "Outsider")
+        self.assertEqual(other.post(invite, json=payload).status_code, 403)
+        self.assertEqual(self.r.post(invite, json={**payload, "positions": [{**roles[0], "title": "Changed"}]}).status_code, 409)
+        self.assertEqual(self.c.get(P + "/messages/conversations").json(), [])
+
+        response = self.r.post(invite, json=payload)
+        response.raise_for_status()
+        contact_id = response.json()["id"]
+        self.assertEqual(self.r.post(invite, json=payload).json()["id"], contact_id)
+        message, = self.c.get(history).json()
+        invitation = message["contact_invitation"]
+        self.assertEqual(invitation["status"], "pending")
+        self.assertEqual(invitation["positions"], [
+            {"title": role["title"], "description": role["description"]} for role in roles
+        ])
+        self.assertEqual(invitation["company"]["description"], company["description"])
+        self.assertEqual(self.c.get(P + "/messages/conversations").json()[0]["unread"], 1)
+        self.assertEqual(self.c.get(P + "/messages/conversations/" + other_id).status_code, 404)
+        self.assertEqual(self.c.post(history, json={"text": "Hi"}).status_code, 404)
+        self.c.post(history + f"/read?through={message['id']}").raise_for_status()
+        self.assertEqual(self.c.get(P + "/messages/conversations").json()[0]["unread"], 0)
+
+        self.r.put(P + "/companies/orbit", json={**company, "description": "Updated later."}).raise_for_status()
+        self.c.post(P + f"/contacts/{contact_id}/respond?accept=true").raise_for_status()
+        self.assertEqual(self.c.get(history).json()[0]["contact_invitation"]["status"], "accepted")
+        self.assertTrue(self.c.get(P + "/messages/conversations").json()[0]["can_send"])
+        self.assertEqual(self.c.get(P + f"/contacts/{contact_id}/company").json()["description"], company["description"])
+        self.c.post(history, json={"text": "Hi"}).raise_for_status()
+
+        other.post(P + "/companies", json={**company, "code": "other", "reviewer_ids": [other_id]}).raise_for_status()
+        declined = other.post(invite, json={"company_code": "other", "positions": roles[:1]}).json()["id"]
+        self.c.post(P + f"/contacts/{declined}/respond?accept=false").raise_for_status()
+        declined_history = P + "/messages/conversations/" + other_id
+        self.assertEqual(self.c.get(declined_history).json()[0]["contact_invitation"]["status"], "declined")
+        self.assertEqual(self.c.post(declined_history, json={"text": "Hi"}).status_code, 404)
+
+    def test_review_card_sends_one_evidence_request_and_candidate_can_reply(self):
+        pkg=self.c.get(P+"/packages").json()[0]["id"]
+        profile={"candidate":{"publications_impact":{"publications":[
+            {"title":"Evaluation study","year":2024,"evidence":[{"evidence_status":"not_found_public"}]},
+        ]}}}
+        with portal_store.db() as conn:
+            conn.execute("UPDATE packages SET analysis=?,analysis_status='ready' WHERE id=?",
+                         (json.dumps({"profile":profile}),pkg))
+        ident=self.r.post(f"{P}/packages/{pkg}/invite").json()["id"]
+        root=f"{P}/contacts/{ident}"
+        self.c.post(root+"/respond?accept=true").raise_for_status()
+        review=root+"/recruitment/evidence-review"
+        settings={"focuses":["research_impact","ownership_leadership","evidence_clarity"]}
+        gap,=self.r.post(review,json=settings).json()["items"]
+        self.assertNotIn("importance",gap)
+        ai={"ratings":[{"id":"g1","role_relevance":4,"clarification_impact":3,"evidence_gap":2,
+                       "reason":"The study concerns a core competency."}]}
+        with patch("app.evidence_review.chat_json",return_value=ai):
+            score,=self.r.post(review,json={**settings,"rate_importance":True}).json()["items"]
+        self.assertEqual((score["id"],score["importance"]),(gap["id"],10))
+        with patch("app.evidence_review.chat_json",return_value={"ratings":[]}):
+            self.assertEqual(self.r.post(review,json={**settings,"rate_importance":True}).status_code,503)
+        url=review+"/"+gap["id"]+"/request"
+        self.assertEqual(self.c.post(url).status_code,403)
+        for _ in range(2):
+            self.r.post(url).raise_for_status()
+        inbox=P+"/messages/conversations/"
+        request,=self.c.get(inbox+self.rid).json()
+        self.assertIn("Evaluation study",request["evidence_quote"])
+        self.assertEqual(request["evidence_state"],"pending")
+        reply=f"{P}/messages/evidence/{request['id']}/respond"
+        self.c.post(reply,data={"url":"https://example.test/proof"}).raise_for_status()
+        request,reply=self.r.get(inbox+self.cid).json()
+        self.assertEqual(request["evidence_state"],"submitted")
+        self.assertEqual(request["evidence_url"],"https://example.test/proof")
+        self.assertEqual(reply["sender"],self.cid)
+        self.assertEqual(self.r.post(review,json=settings).json()["items"],[])
+        profile["candidate"]["publications_impact"]["publications"].append(
+            {"title":"Second study","year":2025,"evidence":[{"evidence_status":"not_found_public"}]})
+        with portal_store.db() as conn:
+            conn.execute("UPDATE packages SET analysis=? WHERE id=?",(json.dumps({"profile":profile}),pkg))
+        second,=self.r.post(review,json=settings).json()["items"]
+        self.r.post(review+"/"+second["id"]+"/request").raise_for_status()
+        message=self.c.get(inbox+self.rid).json()[-1]
+        self.c.post(f"{P}/messages/evidence/{message['id']}/respond",data={"unavailable":"true"}).raise_for_status()
+        history=self.r.get(inbox+self.cid).json()
+        self.assertEqual(history[-2]["evidence_state"],"unverifiable")
+        self.assertIn("unable to provide",history[-1]["body"])
 
     def automatic(self,candidates,reviewers,nonce="round-unique"):
         body=dict(candidates=candidates,reviewers=reviewers,nonce=nonce)

@@ -1,6 +1,7 @@
 import {useEffect, useState} from "react";
 import {portal} from "@/lib/portal";
 import type {ResumeSection} from "./models";
+import type {PersonalProfile} from "./PersonalProfilePanel";
 
 export const avatarAssets = {
   intro3d: "/career-model/yucheng-intro3d.glb",
@@ -10,6 +11,7 @@ export const avatarAssets = {
 
 type CareerModel = {
   candidate: {id: string; name: string; avatarModelId: keyof typeof avatarAssets};
+  personalProfile?: PersonalProfile | null;
   resume?: {
     id: string;
     analysisStatus: string;

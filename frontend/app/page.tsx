@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { portal } from "@/lib/portal";
 import {Explain,useProfileNotes} from "@/components/ProfileNotes";
@@ -316,11 +317,19 @@ function ProfilePage() {
 function Profile({ recruitmentContact }: { recruitmentContact: string | null }) {
   const router = useRouter();
   const shared=useProfileNotes(),account=useWorkspaceAccount();
-  const noteId=useSearchParams().get("note");
+  const searchParams = useSearchParams();
+  const noteId=searchParams.get("note");
   const noteTarget=shared?.rows.find(n=>n.id===noteId)?.target;
   const contactPath = shared ? `/packages/${shared.id}` : recruitmentContact ? `/contacts/${encodeURIComponent(recruitmentContact)}` : null;
   const [retryAttempt, setRetryAttempt] = useState(0);
-  const backToRecruitment = () => router.push(account.role==="manager"?"/manager/candidates":recruitmentContact?`/recruitment?contact=${encodeURIComponent(recruitmentContact)}`:"/recruitment");
+  const returnContact = account.role === "reviewer"
+    ? searchParams.get("return_contact") || recruitmentContact
+    : recruitmentContact;
+  const backLabel = account.role === "reviewer" && returnContact ? "Back to candidate profile" : "Back to workspace";
+  const backToRecruitment = () => router.push(
+    account.role === "manager" ? "/manager/candidates"
+      : returnContact ? `/recruitment?contact=${encodeURIComponent(returnContact)}` : "/recruitment",
+  );
   const { setIdentity } = useIdentity();
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [cvImages, setCvImages] = useState<CvImage[]>([]);
@@ -695,7 +704,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
       <div className="relative h-screen snap-scroll overflow-y-auto text-ink">
         <Starfield image={HERO_IMAGE} calm />
 
-        {contactPath && <div className="relative z-10 px-6 pt-6"><BackButton onClick={backToRecruitment} label="Back to workspace" /></div>}
+        {contactPath && <div className="relative z-10 px-6 pt-6"><BackButton onClick={backToRecruitment} label={backLabel} /></div>}
         {contactPath && error ? (
           <main className="space-y-4 px-6 py-10">
             <p role="alert" className="text-rose-900">{error}</p>
@@ -898,7 +907,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
           className="animate-pop flex items-center justify-between gap-4"
           style={{ animationDelay: "0.05s" }}
         >
-          <BackButton onClick={contactPath ? backToRecruitment : resetToHome} label={contactPath ? "Back to workspace" : undefined} />
+          <BackButton onClick={contactPath ? backToRecruitment : resetToHome} label={contactPath ? backLabel : undefined} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             {profileId && (
               <InterviewButton
@@ -1397,26 +1406,28 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
 
       </main>
 
-      {overviewOpen && c && assessment && (
-        <PlanetOverview
-          candidate={c}
-          assessment={assessment}
-          interviewScore={currentArchiveEntry?.interviewScore ?? null}
-          interviewProfileId={profileId}
-          initialSelected={overviewSelect}
-          onClose={() => setOverviewOpen(false)}
-          onEvidenceClick={setSelectedEvidence}
-          getStatus={getStatus}
-          scoreLoading={scoreLoading}
-        />
+      {(overviewOpen || selectedEvidence) && typeof document !== "undefined" && createPortal(
+        <>
+          {overviewOpen && c && assessment && <PlanetOverview
+            candidate={c}
+            assessment={assessment}
+            interviewScore={currentArchiveEntry?.interviewScore ?? null}
+            interviewProfileId={profileId}
+            initialSelected={overviewSelect}
+            onClose={() => setOverviewOpen(false)}
+            onEvidenceClick={setSelectedEvidence}
+            getStatus={getStatus}
+            scoreLoading={scoreLoading}
+          />}
+          <EvidenceModal
+            evidence={selectedEvidence}
+            onClose={() => setSelectedEvidence(null)}
+            onCorrect={shared?undefined:correctEvidence}
+            getStatus={getStatus}
+          />
+        </>,
+        document.body,
       )}
-
-      <EvidenceModal
-        evidence={selectedEvidence}
-        onClose={() => setSelectedEvidence(null)}
-        onCorrect={shared?undefined:correctEvidence}
-        getStatus={getStatus}
-      />
 
     </div>
   );

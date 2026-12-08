@@ -62,7 +62,11 @@ export default function Sidebar({ user }: { user: Person }) {
     {href:"/manager/matching",label:"Seminar coordination",icon:<GitPullRequest size={17}/>},
     {href:"/manager/results",label:"Results",icon:<NotebookPen size={17}/>},
     {href:"/manager/email",label:"Email settings",icon:<Mail size={17}/>},
-  ] : reviewer ? [...NAV, {href:`/faculty/${user.id}`,label:"My reviewer profile",icon:<University size={17}/>}]:[...NAV.slice(0,2),{href:"/faculty",label:"Reviewer directory",icon:<ContactRound size={17}/>}];
+  ] : reviewer ? [...NAV, {href:`/faculty/${user.id}`,label:"My reviewer profile",icon:<University size={17}/>}]:[
+    ...NAV.slice(0,2),
+    {href:"/personal-profile",label:"Beyond the CV",icon:<NotebookPen size={17}/>},
+    {href:"/faculty",label:"Reviewer directory",icon:<ContactRound size={17}/>},
+  ];
   const brand = (
     <Link href={manager?"/manager":"/recruitment"} className="flex items-center gap-3 px-2">
       <BrandAvatar />

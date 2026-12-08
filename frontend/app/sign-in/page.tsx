@@ -17,6 +17,9 @@ const modes = [
   { id: "manager", label: "Seminar Manager", description: "Select participants, track their replies, and confirm seminar times." },
   { id: "company", label: "Register a company" },
 ] as const;
+const localTestNames = { candidate: "Xiang Li", reviewer: "Steven", manager: "zhaoyue" };
+const localTestEnabled = process.env.NODE_ENV === "development" &&
+  process.env.NEXT_PUBLIC_LOCAL_TEST_LOGIN === "1";
 
 export default function SignIn() {
   const router=useRouter();
@@ -32,10 +35,16 @@ export default function SignIn() {
     event.preventDefault();
     if(mode==="company")return;
     const form=new FormData(event.currentTarget);
+    await signIn(mode, register?"/register":"/login",
+      register ? form : {role:mode, email: form.get("email"), password: form.get("password")});
+  }
+  async function signIn(role: keyof typeof localTestNames, path: string, body?: unknown) {
     setBusy(true);setError("");
     try {
-      await portal(register?"/register":"/login","POST",register ? form : {role:mode, email: form.get("email"), password: form.get("password")});
-      router.replace(afterSignIn(mode, new URLSearchParams(window.location.search).get("next")));
+      await portal(path, "POST", body);
+      router.replace(role === "candidate" && path === "/register"
+        ? "/personal-profile"
+        : afterSignIn(role, new URLSearchParams(window.location.search).get("next")));
     } catch(e) {setError(String(e instanceof Error?e.message:e));}
     finally {setBusy(false);}
   }
@@ -123,7 +132,9 @@ export default function SignIn() {
         {error && <p role="alert" className="text-rose-800">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <button className={pill} disabled={busy}>{busy?"Please wait…":register?"Create account":"Sign in"}</button>
-          <button className={outline} type="button" onClick={()=>{setRegister(!register);setError("");}}>{register?"Back to sign in":"Create an account"}</button>
+          {localTestEnabled && !register && <button className={outline} type="button" disabled={busy}
+            onClick={() => void signIn(mode, `/local-test-login?role=${mode}`)}>Test sign-in as {localTestNames[mode]}</button>}
+          <button className={outline} type="button" disabled={busy} onClick={()=>{setRegister(!register);setError("");}}>{register?"Back to sign in":"Create an account"}</button>
         </div>
       </form>
     </Section>}

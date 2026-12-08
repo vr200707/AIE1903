@@ -11,12 +11,8 @@ export default function ScrollReveal() {
   useEffect(() => {
     const root = document.documentElement;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || !("IntersectionObserver" in window)) return;
     root.classList.add("reveal-ready");
-
-    if (reduced) {
-      document.querySelectorAll("[data-reveal]").forEach((el) => el.classList.add("is-visible"));
-      return;
-    }
 
     const seen = new WeakSet<Element>();
     const io = new IntersectionObserver(
@@ -29,7 +25,7 @@ export default function ScrollReveal() {
           }
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" },
+      { threshold: 0, rootMargin: "0px 0px -8% 0px" },
     );
 
     const scan = () => {
@@ -45,6 +41,7 @@ export default function ScrollReveal() {
     return () => {
       io.disconnect();
       mo.disconnect();
+      root.classList.remove("reveal-ready");
     };
   }, []);
 
