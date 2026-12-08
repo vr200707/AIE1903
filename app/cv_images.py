@@ -75,6 +75,8 @@ def _extract_pdf(path: Path) -> list[bytes]:
 
     blobs: list[bytes] = []
     reader = PdfReader(str(path))
+    if (reader.metadata or {}).get("/PortalImagePages")=="1":
+        return []
     for page in reader.pages:
         try:
             page_images = list(page.images)

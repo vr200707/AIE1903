@@ -15,7 +15,7 @@ const reviewerExamples = [
 const candidateExamples = [
   { file: "resumes", width: 1072, height: 330, alt: "The Candidate workspace shows saved résumés and the Upload résumé form." },
   { file: "contact-invitation", width: 1072, height: 211, alt: "A contact invitation with Accept contact invitation and Decline options." },
-  { file: "supporting-evidence", width: 1072, height: 394, alt: "An evidence request with fields for a URL or image upload." },
+  null,
   { file: "written-answers", width: 1072, height: 355, alt: "An interview workflow with written question fields and a Submit answers button." },
   { file: "interview-invitation", width: 1072, height: 248, alt: "The proposed interview time and location with an Accept interview invitation button." },
 ];
@@ -24,15 +24,15 @@ const stepsByRole = {
   reviewer: [
     ["Browse Market", "View basic details and résumés. Save packages you want to revisit."],
     ["Send a contact invitation", "Invite the candidate for a specific résumé. Track the invitation under Recruitment progress. After acceptance, use Messages for your private conversation."],
-    ["Review the profile", "Analyze the résumé, talk to the candidate, and verify any supporting evidence. Company activity shows progress without sharing messages."],
-    ["Start recruitment", "When ready, start a case, finalize the questions, and review the candidate’s written answers."],
+    ["Review the profile", "Open the profile from Market at any time. Candidate explanations appear beside the original analysis."],
+    ["Confirm written questions", "After contact is accepted, open Interview to finalize the questions and review the candidate’s answers."],
     ["Send an in-person interview invitation", "Choose a date, time and location. The candidate confirms the appointment."],
   ],
   candidate: [
     ["Add résumés", "Manage several résumés under one account and keep your personal details up to date."],
     ["Respond to an invitation", "Open Recruitment progress to review the sender and résumé. After accepting, use Messages to start the conversation."],
-    ["Provide supporting evidence", "When a claim needs evidence, add a link or image. If you cannot substantiate it, mark it as unavailable."],
-    ["Submit written answers", "After the reviewer starts recruitment and finalizes questions, answer and submit them here."],
+    ["Explain your profile", "Open a profile under My résumés. Use Explain to publish a clarification with an optional link or attachment."],
+    ["Submit written answers", "When your reviewer publishes questions, open Interview to answer and submit them."],
     ["Confirm the in-person interview", "Check the time and location proposed by your reviewer, then accept the invitation."],
   ],
 };
@@ -113,9 +113,9 @@ export default function RecruitmentGuide({role}: {role: "candidate" | "reviewer"
           <h3 className="text-lg font-semibold">{step[0]}</h3>
           <p className="mt-1.5 text-sm leading-6 text-ink/75">{step[1]}</p>
         </div>
-        <Image key={example.file} src={`/screenshots/${role}-guide/${example.file}.webp`} alt={example.alt}
+        {example&&<Image key={example.file} src={`/screenshots/${role}-guide/${example.file}.webp`} alt={example.alt}
           width={example.width} height={example.height} unoptimized
-          className="mt-4 h-auto w-full rounded-xl border border-ink/10" />
+          className="mt-4 h-auto w-full rounded-xl border border-ink/10" />}
       </div>
       <div className="mt-5 flex items-center justify-between gap-3 border-t border-ink/10 pt-4">
         <span className="text-sm tabular-nums text-ink/70">Step {stepIndex + 1} of {steps.length}</span>

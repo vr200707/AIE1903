@@ -5,7 +5,7 @@ export type Video = {filename: string; display_name: string; duration_ms: number
 export type Frame = {id: string; view: View; time_ms: number; source_ms: number};
 export type Observation = {importance?:number; id: string; dimension: Dimension; observed_action: string; comment: string;
   frame_ids: string[]; start_ms: number; end_ms: number; review_status: ReviewStatus};
-export type Seminar = {candidate_name?: string; id: string; profile_id: string; title: string; updated_at: string;
+export type Seminar = {candidate_name?: string; reviewer_name?: string; id: string; profile_id: string; title: string; updated_at: string;
   segments?: SeminarPart[]; segments_revision?: number;
   full_transcript?: {segment_id:string; start_ms:number; end_ms:number; text:string; uncertain?:boolean}[];
   script_context?:string; transcript_source?:string;
@@ -18,6 +18,15 @@ export type Seminar = {candidate_name?: string; id: string; profile_id: string; 
   warnings: string[]; error: string | null; frames: Frame[]; observations: Observation[];
   transcript: {segment_id: string; start_ms: number; end_ms: number; text: string; uncertain?: boolean}[]};
 export type Summary = Pick<Seminar, "id" | "profile_id" | "title" | "status" | "updated_at"> & Partial<Pick<Seminar,"stage" | "progress" | "outline_job">>;
+export type SessionInfo = Pick<Seminar,"id"|"title"|"candidate_name"|"reviewer_name"|"stage"|"status"|"recordings_submitted"|"progress"> & {
+  operator:"manager"|"reviewer"; can_operate:boolean; revision:number; scheduled_at?:string};
+export function sessionLabel(s:SessionInfo){
+  if(s.revision)return `Published report · v${s.revision}`;
+  if(!s.recordings_submitted)return `Awaiting ${s.operator} recordings`;
+  if(s.status.startsWith("completed"))return "In review";
+  if(s.status==="failed")return "Scan needs attention";
+  return `Analysis · ${s.stage.replaceAll("_"," ")}`;
+}
 export async function seminarRequest<T>(path = "", method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(`/api/seminars${path}`, {method, headers: {"Content-Type": "application/json"},
     body: body === undefined ? undefined : JSON.stringify(body)});

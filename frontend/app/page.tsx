@@ -3,6 +3,8 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { portal } from "@/lib/portal";
+import {Explain,useProfileNotes} from "@/components/ProfileNotes";
+import {useWorkspaceAccount} from "@/components/PortalGate";
 import { mockProfile } from "@/lib/mock";
 import {
   uploadFiles,
@@ -333,17 +335,21 @@ export default function Home() {
 
 function ProfilePage() {
   const contact = useSearchParams().get("recruitment_contact");
+  const shared=useProfileNotes();
   const router = useRouter();
-  useEffect(() => { if (!contact) router.replace("/recruitment"); }, [contact, router]);
-  if (!contact) return null;
-  return <Profile key={contact} recruitmentContact={contact} />;
+  useEffect(() => { if (!contact&&!shared) router.replace("/recruitment"); }, [contact,shared,router]);
+  if (!contact&&!shared) return null;
+  return <Profile key={shared?.id??contact} recruitmentContact={contact} />;
 }
 
 function Profile({ recruitmentContact }: { recruitmentContact: string | null }) {
   const router = useRouter();
-  const contactPath = recruitmentContact ? `/contacts/${encodeURIComponent(recruitmentContact)}` : null;
+  const shared=useProfileNotes(),account=useWorkspaceAccount();
+  const noteId=useSearchParams().get("note");
+  const noteTarget=shared?.rows.find(n=>n.id===noteId)?.target;
+  const contactPath = shared ? `/packages/${shared.id}` : recruitmentContact ? `/contacts/${encodeURIComponent(recruitmentContact)}` : null;
   const [retryAttempt, setRetryAttempt] = useState(0);
-  const backToRecruitment = () => router.push(`/recruitment?contact=${encodeURIComponent(recruitmentContact ?? "")}`);
+  const backToRecruitment = () => router.push(account.role==="manager"?"/manager/candidates":recruitmentContact?`/recruitment?contact=${encodeURIComponent(recruitmentContact)}`:"/recruitment");
   const { setIdentity } = useIdentity();
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [cvImages, setCvImages] = useState<CvImage[]>([]);
@@ -379,6 +385,17 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
   const { addAnswer, history: qaHistory } = useQaHistory();
   const [loadedArchiveId, setLoadedArchiveId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<string>("basic");
+  useEffect(()=>{
+    if(!candidate||!noteTarget||!noteId)return;
+    const sections:Record<string,string>={verify:"basic",education:"edu",employment:"edu",awards:"awards",
+      funding:"awards",publications:"pubs",services:"service",evaluation:"eval",dimensions:"eval"};
+    const frame=requestAnimationFrame(()=>{
+      setActiveSection(sections[noteTarget.split("-")[0]]??"basic");
+      setFilter({tags:[],search:""});
+    });
+    const timer=setTimeout(()=>{const el=document.getElementById("note-"+noteId);el?.focus();el?.scrollIntoView({block:"center"});},200);
+    return ()=>{cancelAnimationFrame(frame);clearTimeout(timer);};
+  },[candidate,noteId,noteTarget]);
   const moduleIndex = MODULES.findIndex((m) => m.key === activeSection);
   const goModule = (delta: number) =>
     setActiveSection(MODULES[(moduleIndex + delta + MODULES.length) % MODULES.length].key);
@@ -401,7 +418,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function load() {
       try {
-        await portal(contactPath + "/analyze", "POST");
+        if(retryAttempt>0)await portal(contactPath + "/analyze", "POST");
         async function read() {
           try {
             const result = await portal<AnalyzeResponse>(contactPath + "/analysis");
@@ -410,6 +427,8 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
             if (result.candidate) {
               setCandidate(result.candidate);
               setLlmAssessment(result.assessment ?? null);
+              setCvImages(result.cv_images ?? []);
+              setAnalysisWarnings(result.warnings ?? []);
               return;
             }
             timer = setTimeout(read, 1500);
@@ -705,7 +724,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
       <div className="relative h-screen snap-scroll overflow-y-auto text-ink">
         <Starfield image={HERO_IMAGE} calm />
 
-        {contactPath && <div className="relative z-10 px-6 pt-6"><BackButton onClick={backToRecruitment} label="Back to recruitment" /></div>}
+        {contactPath && <div className="relative z-10 px-6 pt-6"><BackButton onClick={backToRecruitment} label="Back to workspace" /></div>}
         {contactPath && error ? (
           <main className="space-y-4 px-6 py-10">
             <p role="alert" className="text-rose-900">{error}</p>
@@ -908,7 +927,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
           className="animate-pop flex items-center justify-between gap-4"
           style={{ animationDelay: "0.05s" }}
         >
-          <BackButton onClick={contactPath ? backToRecruitment : resetToHome} label={contactPath ? "Back to recruitment" : undefined} />
+          <BackButton onClick={contactPath ? backToRecruitment : resetToHome} label={contactPath ? "Back to workspace" : undefined} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             {profileId && (
               <InterviewButton
@@ -928,6 +947,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
             />
           </div>
         </div>
+        {shared&&<section><h2 className="font-semibold">Profile explanations</h2><Explain target="profile"/></section>}
         {analysisWarnings.length > 0 && (
           <div
             className="animate-fade-in-up rounded-lg border border-amber-400/30 bg-amber-400/[0.08] p-4 text-sm"
@@ -1060,6 +1080,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
           <TagRow label="Research interests" items={interests} />
           <TagRow label="Skills" items={skills} />
           <BulletList label="Strengths" items={strengths} />
+          <Explain target="basic"/>
 
           {toVerify.length > 0 && (
             <div className="mt-4">
@@ -1077,6 +1098,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                       ))}
                     </div>
                     <p className="mt-1 text-ink/75">{v.reason}</p>
+                    <Explain target={`verify-${c.basic_info.to_verify.indexOf(v)}`}/>
                     <EvidenceList
                       items={v.evidence}
                       onEvidenceClick={setSelectedEvidence}
@@ -1128,6 +1150,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     </p>
                   )}
                   <EvidenceList items={ed.evidence} onEvidenceClick={setSelectedEvidence} getStatus={getStatus} />
+                  <Explain target={`education-${c.education_employment.education.indexOf(ed)}`}/>
                 </div>
               ))}
             </div>
@@ -1163,6 +1186,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     </p>
                   )}
                   <EvidenceList items={em.evidence} onEvidenceClick={setSelectedEvidence} getStatus={getStatus} />
+                  <Explain target={`employment-${c.education_employment.employment.indexOf(em)}`}/>
                 </div>
               ))}
             </div>
@@ -1188,6 +1212,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     Awarding body: {n(a.awarding_body)}
                   </p>
                   <EvidenceList items={a.evidence} onEvidenceClick={setSelectedEvidence} getStatus={getStatus} />
+                  <Explain target={`awards-${c.awards_funding.awards.indexOf(a)}`}/>
                 </div>
               ))}
             </div>
@@ -1215,6 +1240,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     </p>
                   )}
                   <EvidenceList items={f.evidence} onEvidenceClick={setSelectedEvidence} getStatus={getStatus} />
+                  <Explain target={`funding-${c.awards_funding.funding.indexOf(f)}`}/>
                 </div>
               ))}
             </div>
@@ -1265,6 +1291,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     {p.repository_stars != null && <span>Stars: {p.repository_stars}</span>}
                   </div>
                   <EvidenceList items={p.evidence} onEvidenceClick={setSelectedEvidence} getStatus={getStatus} />
+                  <Explain target={`publications-${c.publications_impact.publications.indexOf(p)}`}/>
                 </div>
               ))}
             </div>
@@ -1295,6 +1322,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     </p>
                   )}
                   <EvidenceList items={s.evidence} onEvidenceClick={setSelectedEvidence} getStatus={getStatus} />
+                  <Explain target={`services-${c.academic_service.services.indexOf(s)}`}/>
                 </div>
               ))}
             </div>
@@ -1304,6 +1332,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
         {/* 6. 综合评价 */}
         <Section title="Overall Evaluation" hidden={activeSection !== "eval"} delay={0.35} className="lg:col-span-7">
           <p className="text-sm text-ink/75">{n(c.overall_evaluation.summary)}</p>
+          <Explain target="evaluation"/>
           <BulletList label="Strengths" items={evalStrengths} />
           <BulletList label="Risks" items={evalRisks} tone="warn" />
 
@@ -1316,6 +1345,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
                     <p className="font-semibold">{d.dimension}</p>
                     <p className="mt-1 text-sm text-ink/75">{d.assessment}</p>
                     <EvidenceList items={d.evidence} onEvidenceClick={setSelectedEvidence} getStatus={getStatus} />
+                    <Explain target={`dimensions-${c.overall_evaluation.dimensions.indexOf(d)}`}/>
                   </div>
                 ))}
               </div>
@@ -1413,7 +1443,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
       <EvidenceModal
         evidence={selectedEvidence}
         onClose={() => setSelectedEvidence(null)}
-        onCorrect={correctEvidence}
+        onCorrect={shared?undefined:correctEvidence}
         getStatus={getStatus}
       />
 

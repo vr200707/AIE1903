@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { input, outline, pill, portal, type Person } from "@/lib/portal";
 
-import EvidenceReplyDialog, {type EvidenceState, type Message} from "./EvidenceReplyDialog";
-type Conversation = { id: string; name: string; last_message: Message | null };
+import type {EvidenceState, Message} from "./EvidenceReplyDialog";
+type Conversation = { id: string; name: string; last_message: Message | null;unread:number };
 const endpoint = "/messages/conversations";
 const evidenceLabels: Record<EvidenceState, string> = {
   pending: "Awaiting evidence",
@@ -27,7 +27,7 @@ function Chat({ conversation, user, onSent }: {
 }) {
   const [messages, setMessages] = useState<Message[]>();
   const [draft, setDraft] = useState("");
-  const [evidenceRequest, setEvidenceRequest] = useState<Message>();
+  const readThrough=useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const history = useRef<HTMLDivElement>(null);
@@ -56,6 +56,25 @@ function Chat({ conversation, user, onSent }: {
   useEffect(() => {
     if (history.current && keepAtBottom.current) history.current.scrollTop = history.current.scrollHeight;
   }, [newest]);
+
+  useEffect(()=>{
+    const el=history.current;
+    if(!el||!conversation.unread)return;
+    function seen(){
+      if(document.hidden||!el||!el.closest("dialog[open]"))return;
+      const view=el.getBoundingClientRect();
+      const visible=Array.from(el.querySelectorAll<HTMLElement>("[data-incoming]")).filter(node=>{
+        const rect=node.getBoundingClientRect();return rect.top<view.bottom&&rect.bottom>view.top;
+      });
+      const id=Number(visible.at(-1)?.dataset.incoming??0);
+      if(id<=readThrough.current)return;
+      readThrough.current=id;
+      void portal(path+"/read?through="+id,"POST").catch(()=>{readThrough.current=0;});
+    }
+    const frame=requestAnimationFrame(seen);
+    el.addEventListener("scroll",seen);document.addEventListener("visibilitychange",seen);
+    return ()=>{cancelAnimationFrame(frame);el.removeEventListener("scroll",seen);document.removeEventListener("visibilitychange",seen);};
+  },[path,newest,conversation.unread,messages]);
 
   function addMessage(message: Message, answered?: {request: Message; state: EvidenceState}) {
     keepAtBottom.current = true;
@@ -95,16 +114,13 @@ function Chat({ conversation, user, onSent }: {
       {!messages?.length && <p className="text-sm text-ink/65">{messages ? "No messages yet. Say hello." : "Loading messages…"}</p>}
       {messages?.map(message => {
         const mine = message.sender === user.id;
-        return <article key={message.id} className={`w-fit max-w-[85%] rounded-2xl px-3 py-2 text-sm ${mine ? "ml-auto bg-accent/15" : "bg-white"}`}>
+        return <article key={message.id} data-incoming={mine?undefined:message.id} className={`w-fit max-w-[85%] rounded-2xl px-3 py-2 text-sm ${mine ? "ml-auto bg-accent/15" : "bg-white"}`}>
           {message.evidence_quote && <blockquote className="mb-2 whitespace-pre-wrap break-words rounded-md border-l-2 border-accent/55 bg-white/70 px-2.5 py-2">
             <p className="mb-1 text-xs font-semibold text-accent">Supporting evidence</p>
             <p>{message.evidence_quote}</p>
           </blockquote>}
           <p className="whitespace-pre-wrap break-words">{message.body}</p>
           {message.evidence_state && <p className="mt-2 text-xs font-medium text-ink/70">{evidenceLabels[message.evidence_state]}</p>}
-          {user.role==="candidate" && !mine && (message.evidence_state==="pending" || message.evidence_state==="resubmit") &&
-            <button type="button" className="mt-2 rounded-full border border-accent/40 px-3 py-1 text-xs font-semibold text-accent hover:bg-accent/10"
-              onClick={()=>setEvidenceRequest(message)}>Provide evidence</button>}
           <p className="mt-1 text-xs text-ink/65">{mine ? "You" : conversation.name} · {messageTime(message.created)}</p>
         </article>;
       })}
@@ -117,9 +133,6 @@ function Chat({ conversation, user, onSent }: {
         <button className={pill} disabled={busy || !draft.trim()}>Send</button>
       </div>
     </form>
-    {evidenceRequest && <EvidenceReplyDialog request={evidenceRequest}
-      onClose={()=>setEvidenceRequest(undefined)}
-      onReply={(message, state)=>addMessage(message, {request:evidenceRequest, state})}/>}
   </>;
 }
 
@@ -139,7 +152,6 @@ export default function Messages({ user, requestedConversation, onClose }: {
   const conversation = conversations?.find(item => item.id === selected);
 
   useEffect(() => {
-    if (!open) return;
     let active = true;
     async function load() {
       try {
@@ -164,7 +176,7 @@ export default function Messages({ user, requestedConversation, onClose }: {
       active = false;
       window.clearInterval(timer);
     };
-  }, [open]);
+  }, []);
 
   useEffect(() => {
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -178,8 +190,10 @@ export default function Messages({ user, requestedConversation, onClose }: {
     trigger.current?.focus();
   }
 
+  const unread=conversations?.reduce((n,c)=>n+c.unread,0)??0;
   return <>
-    <button ref={trigger} type="button" className={outline} onClick={() => setManuallyOpen(true)}>Messages</button>
+    <button ref={trigger} type="button" className={outline+" relative"} onClick={() => setManuallyOpen(true)}>Messages
+      {unread>0&&<span aria-label={`${unread} unread`} className="absolute -right-2 -top-2 rounded-full bg-rose-700 px-1.5 text-xs font-semibold text-white">{unread}</span>}</button>
     <dialog ref={dialog} aria-labelledby="messages-title" onCancel={event => { event.preventDefault(); close(); }}
       className="fixed inset-0 m-auto h-[min(78dvh,42rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-hidden rounded-2xl border border-ink/15 bg-[#f3f8fc] text-ink shadow-2xl backdrop:bg-ink/50">
       <div className="flex h-full flex-col">
@@ -197,6 +211,7 @@ export default function Messages({ user, requestedConversation, onClose }: {
               <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent/15 text-sm text-accent">{Array.from(item.name.trim())[0]?.toUpperCase()}</span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2"><strong className="truncate text-sm">{item.name}</strong>
+                  {item.unread>0&&<b className="text-xs text-rose-700">{item.unread} new</b>}
                   {item.last_message && <span className="shrink-0 text-[10px] text-ink/65">{messageTime(item.last_message.created)}</span>}</span>
                 <span className="block truncate text-xs text-ink/70">{item.last_message ? `${item.last_message.sender === user.id ? "You: " : ""}${item.last_message.body}` : "No messages yet"}</span>
               </span>

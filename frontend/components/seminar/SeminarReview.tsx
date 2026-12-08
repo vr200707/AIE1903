@@ -20,7 +20,9 @@ const dimensions: Record<Dimension,string> = {audience_orientation:"Audience ori
 const input="rounded-lg border border-ink/20 bg-white/80 px-3 py-2 text-sm transition focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50";
 const button="rounded-full bg-ink px-5 py-2 text-sm text-white transition hover:bg-ink/90 disabled:opacity-40";
 
-export default function SeminarReview({initial}: {initial: Seminar}) {
+export default function SeminarReview({initial,backHref="/seminar",revision=0}: {initial: Seminar;backHref?:string;revision?:number}) {
+  const [localRevision,setPublished]=useState(revision);
+  const published=Math.max(revision,localRevision);
   const [record,setRecord]=useState<Seminar>(initial);
   const [offset,setOffset]=useState(String(initial.offset_ms / 1000));
   const [step,setStep]=useState(2);
@@ -150,8 +152,8 @@ export default function SeminarReview({initial}: {initial: Seminar}) {
     </div>}
     <header className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/seminar" className="inline-flex items-center gap-2 rounded-full border border-ink/20 glass-bg px-4 py-2 text-sm font-medium transition hover:border-accent/50 hover:text-accent">
-          <span aria-hidden="true">←</span> Back to seminar documents
+        <Link href={backHref} className="inline-flex items-center gap-2 rounded-full border border-ink/20 glass-bg px-4 py-2 text-sm font-medium transition hover:border-accent/50 hover:text-accent">
+          <span aria-hidden="true">←</span> {backHref.startsWith("/manager")?"Back to results":"Back to seminar records"}
         </Link>
 
       </div>
@@ -223,6 +225,14 @@ export default function SeminarReview({initial}: {initial: Seminar}) {
         </section>
       </>}
       <section hidden={step!==5} className="space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <button className={button} disabled={locked||!record.status.startsWith("completed")||record.observations.some(o=>o.review_status==="pending")}
+            onClick={()=>act("Publishing report…",async()=>{
+              const result=await seminarRequest<{revision:number}>(`/${record.id}/publish`,"POST");
+              setPublished(result.revision);await refresh();
+            })}>{published?"Publish corrections":"Publish report"}</button>
+          <span role="status">{record.observations.some(o=>o.review_status==="pending")?"Review all saved observations before publishing.":published?`Published version ${published}`:"Unpublished draft"}</span>
+        </div>
         {step===5 && record.videos.speaker&&<DualVideoPlayer session={record} offset={record.offset_ms/1000} seek={seek}/>}
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">{visibleSteps.indexOf(5)+1}. Key presentation feedback</h2><select className={input} aria-label="Filter by analysis dimension" value={dimension} onChange={e=>setDimension(e.target.value as Dimension|"all")}>
           <option value="all">All dimensions</option>{Object.entries(dimensions).map(([key,label])=><option key={key} value={key}>{label}</option>)}

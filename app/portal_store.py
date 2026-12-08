@@ -121,6 +121,10 @@ def initialize():
                                                WHERE code = company_positions.company_code)""")
         conn.execute("""INSERT OR IGNORE INTO company_positions (company_code, sort_order, title, description)
                         SELECT code, 0, position, position_description FROM companies WHERE position <> ''""")
+        conn.executescript(Path(__file__).with_name("coordination.sql").read_text(encoding="utf-8"))
+        # After a server restart no worker owns an in-progress matching round.
+        conn.execute("""UPDATE seminar_generation SET status='failed' WHERE status='generating'
+                        AND round_id NOT IN (SELECT round_id FROM auto_rounds)""")
 
 
 def replace_company_positions(conn, code, positions):

@@ -1,10 +1,11 @@
 "use client";
 
 import {useId,useRef} from "react";
+import Link from "next/link";
 import {outline} from "@/lib/portal";
 
-export default function ReviewerDetails({name,email,company}:{
-  name:string;email:string;company:string|null;
+export default function ReviewerDetails({id,name,email,company}:{
+  id:string;name:string;email:string;company:string|null;
 }){
   const titleId=useId();
   const dialog=useRef<HTMLDialogElement>(null);
@@ -30,6 +31,7 @@ export default function ReviewerDetails({name,email,company}:{
           <dd className="mt-1 break-words text-ink/75">{company}</dd>
         </div>}
       </dl>
+      <Link href={`/faculty/${id}`} className="text-sm text-accent underline">View faculty profile</Link>
       <form method="dialog" className="flex justify-end">
         <button autoFocus className={outline}>Close</button>
       </form>

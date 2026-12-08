@@ -32,3 +32,12 @@ frontend/AGENTS.md
 frontend/CLAUDE.md
 
 .venv312/
+
+# Machine-local deployment, credentials and private workspace records
+/.gcm/
+/.local-runtime/
+/delivery/
+/runtime/
+*.sqlite3
+*.sqlite3-*
+*.db
