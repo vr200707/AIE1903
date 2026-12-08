@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
-import { useWorkspaceAccount } from "@/components/PortalGate";
+import { useWorkspaceAccount, WorkspaceHeaderActions } from "@/components/PortalGate";
 import { Section } from "@/components/Section";
 import Link from "next/link";
 import { Star } from "lucide-react";
@@ -67,7 +67,7 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
   const [tab,setTab]=useState<Tab>(contactId || progress ? "contacts" : "packages");
   const [favorites,setFavorites]=useState(false);
   const [animatedStar,setAnimatedStar]=useState<string>();
-  const [invitation,setInvitation]=useState<Package>();
+  const [invitation,setInvitation]=useState<{id:string; name:string; reinvite?:boolean}>();
   const [selected,setSelected]=useState(contactId);
   const [evidence,setEvidence]=useState<Evidence[]>([]);
   const [profile,setProfile]=useState<Profile>();
@@ -77,6 +77,8 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
   const [busy,setBusy]=useState(false);
   const [rating,setRating]=useState("");
   const reviewer=user?.role==="reviewer";
+  const activeContacts=contacts.filter(c=>c.status!=="declined");
+  const declinedContacts=contacts.filter(c=>c.status==="declined");
   const contact=contacts.find(c=>c.id===selected);
   const detail=Boolean(contactId && reviewer);
   const activePackage=tab==="contacts"?contact?.package:undefined;
@@ -148,10 +150,13 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
   function choose(id:string){if(id===selected)return;setSelected(id);setProfile(undefined);setFlow(undefined);setEvidence([]);setAnswers({});setRating("");}
   return <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-8 text-ink md:px-10">
     {detail && <Link className={outline+" inline-flex text-accent"} href="/recruitment?tab=progress">← Back to candidate progress</Link>}
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div>{!detail && <p className="text-sm text-accent">{reviewer?"Reviewer workspace":"Candidate workspace"}{user?", "+user.name:""}</p>}
-        <h1 className="mt-1 text-4xl font-semibold sm:text-5xl">{detail ? contact?.candidate_name || "Candidate profile" : "Recruitment"}</h1></div>
-      <div className="flex flex-wrap items-center gap-2">{user.role!=="manager"&&<><RecruitmentGuide key={user.id} role={user.role}/><Messages user={user} requestedConversation={peer} onClose={()=>{if(peer)router.replace("/recruitment");}} onInvitationResponse={()=>void refresh().catch(()=>{})}/></>}</div>
+    {user.role!=="manager"&&<WorkspaceHeaderActions>
+      <RecruitmentGuide key={user.id} role={user.role}/>
+      <Messages user={user} requestedConversation={peer} onClose={()=>{if(peer)router.replace("/recruitment");}} onInvitationResponse={()=>void refresh().catch(()=>{})}/>
+    </WorkspaceHeaderActions>}
+    <header>
+      {!detail && <p className="text-sm text-accent">{reviewer?"Reviewer workspace":"Candidate workspace"}{user?", "+user.name:""}</p>}
+      <h1 className="mt-1 text-4xl font-semibold sm:text-5xl">{detail ? contact?.candidate_name || "Candidate profile" : "Recruitment"}</h1>
     </header>
     {!detail && <nav aria-label="Workspace" className="flex flex-wrap gap-2">
       <button className={tab==="packages"?pill:outline} onClick={()=>setTab("packages")}>{reviewer?"Market":"My résumés"}</button>
@@ -194,17 +199,34 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
       <label className="block">Current stage<select className={input} name="stage" defaultValue={user.stage}>{stages.map(s=><option key={s}>{s}</option>)}</select></label>
       <button className={pill} disabled={busy}>Save details</button></form></Section>}
     {tab==="contacts"&&<>
-      {!detail && <Section title={reviewer?"Candidate progress":"Application progress"} collapsible={false}><div className={reviewer?"grid gap-4 sm:grid-cols-2 lg:grid-cols-3":"space-y-2"}>
+      {!detail && <Section title={reviewer?"Candidate progress":"Application progress"} collapsible={false}><div className={reviewer?"space-y-4":"space-y-2"}>
         {!contacts.length&&<p>No invitations yet.</p>}
-        {reviewer ? contacts.map(c=><Link key={c.id} href={`/recruitment?contact=${encodeURIComponent(c.id)}`}
-          className="group flex flex-col gap-3 rounded-xl border border-ink/15 bg-white/45 p-4 transition hover:border-accent/60 focus-visible:outline-accent">
-          <h3 className="text-xl font-semibold text-ink">{c.candidate_name}</h3>
-          <div className="grid h-52 place-items-center rounded-lg bg-ink/5 p-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/api/portal/packages/${c.package}/cover`} alt={`First page of ${c.candidate_name}’s résumé`} loading="lazy" className="h-full min-h-0 max-w-full object-contain"/>
-          </div>
-          <span className="text-sm text-accent">{progressLabel(c.progress,true)} →</span>
-        </Link>) : contacts.map(c=><div key={c.id}
+        {reviewer ? [
+          {title:"Accepted and pending", entries:activeContacts, declined:false},
+          {title:"Declined", entries:declinedContacts, declined:true},
+        ].filter(group=>group.entries.length).map(({title,entries,declined})=>
+          <section key={title} aria-label={title} className="space-y-3">
+            <h3 className={declined?"font-semibold text-rose-800":"font-semibold"}>{title}</h3>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {entries.map(c=><article key={c.id} className={`flex flex-col gap-3 rounded-xl border p-4 transition ${declined
+                ? "border-rose-200 bg-rose-50/75 hover:border-rose-400"
+                : "border-ink/15 bg-white/45 hover:border-accent/60"}`}>
+                <Link href={`/recruitment?contact=${encodeURIComponent(c.id)}`}
+                  className="flex flex-1 flex-col gap-3 rounded-lg focus-visible:outline-accent">
+                  <h4 className="text-xl font-semibold text-ink">{c.candidate_name}</h4>
+                  <div className="grid h-52 place-items-center rounded-lg bg-ink/5 p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/portal/packages/${c.package}/cover`} alt={`First page of ${c.candidate_name}’s résumé`}
+                      loading="lazy" className="h-full min-h-0 max-w-full object-contain"/>
+                  </div>
+                  <span className={declined?"text-sm text-rose-800":"text-sm text-accent"}>{progressLabel(c.progress,true)} →</span>
+                </Link>
+                {declined&&<button type="button" className={outline+" self-start border-rose-300 text-rose-800 hover:bg-rose-100"}
+                  onClick={()=>setInvitation({id:c.package,name:c.candidate_name,reinvite:true})}>Invite again</button>}
+              </article>)}
+            </div>
+          </section>
+        ) : contacts.map(c=><div key={c.id}
           className={`rounded-xl border p-3 transition hover:border-accent/60 ${selected===c.id?"border-accent/60 bg-accent/10":"border-ink/15 bg-white/40"}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <ReviewerDetails id={c.reviewer} name={c.reviewer_name} email={c.reviewer_email} company={c.company}/>
@@ -295,7 +317,7 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
       </div></Section>}
       </>}
     </>}
-    {invitation && <ContactInvitationDialog packageId={invitation.id} name={invitation.name} primaryCompany={user.company}
+    {invitation && <ContactInvitationDialog packageId={invitation.id} name={invitation.name} primaryCompany={user.company} reinvite={invitation.reinvite}
       onClose={()=>setInvitation(undefined)} onSent={status=>{
         setItems(current=>current.map(item=>item.id===invitation.id?{...item,contact_status:status}:item));
         setInvitation(undefined);

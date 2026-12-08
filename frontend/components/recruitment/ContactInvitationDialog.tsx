@@ -4,10 +4,11 @@ import {useEffect, useId, useRef, useState, type FormEvent} from "react";
 import type {Company} from "@/components/company/CompanyFields";
 import {input, outline, pill, portal} from "@/lib/portal";
 
-export default function ContactInvitationDialog({packageId, name, primaryCompany, onClose, onSent}: {
+export default function ContactInvitationDialog({packageId, name, primaryCompany, reinvite, onClose, onSent}: {
   packageId: string;
   name: string;
   primaryCompany?: string;
+  reinvite?: boolean;
   onClose: () => void;
   onSent: (status: string) => void;
 }) {
@@ -58,7 +59,8 @@ export default function ContactInvitationDialog({packageId, name, primaryCompany
     setBusy(true);
     setError("");
     try {
-      const {status} = await portal<{status: string}>(`/packages/${encodeURIComponent(packageId)}/invite`, "POST", {
+      const path = `/packages/${encodeURIComponent(packageId)}/invite${reinvite ? "?reinvite=true" : ""}`;
+      const {status} = await portal<{status: string}>(path, "POST", {
         company_code: company.code, company_description: companyDescription.trim(), positions,
       });
       onSent(status);
@@ -74,7 +76,7 @@ export default function ContactInvitationDialog({packageId, name, primaryCompany
     if (!busy) onClose();
   }} className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-ink/15 bg-[#f3f8fc] p-5 text-ink backdrop:bg-ink/45 sm:p-6">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 id={titleId} className="text-lg font-semibold">Invite {name}</h2>
+      <h2 id={titleId} className="text-lg font-semibold">Invite {name}{reinvite && " again"}</h2>
       <button type="button" className={outline} disabled={busy} onClick={onClose}>Close</button>
     </div>
     {error && <p role="alert" className="mb-3 text-sm text-rose-800">{error}</p>}

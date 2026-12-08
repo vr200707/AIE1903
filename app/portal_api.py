@@ -450,7 +450,7 @@ def contact_company(ident: str, response: Response, user=User):
     with db() as conn:
         contact = contact_for(conn, ident, user, "accepted")
         invitation = conn.execute("""SELECT contact_invitation_json FROM messages WHERE contact=?
-                                   AND contact_invitation_json IS NOT NULL""", (ident,)).fetchone()
+                                   AND contact_invitation_json IS NOT NULL ORDER BY id DESC LIMIT 1""", (ident,)).fetchone()
         if invitation:
             snapshot = json.loads(invitation["contact_invitation_json"])
             return {**snapshot["company"], "positions": snapshot["positions"]}
@@ -481,34 +481,48 @@ def invitation_snapshot(conn, body, user):
 
 
 @router.post("/packages/{ident}/invite")
-def invite(ident: str, body: ContactInvitation | None = None, user=User):
+def invite(ident: str, body: ContactInvitation | None = None, reinvite: bool = False, user=User):
     role_required(user,"reviewer")
+    if reinvite and body is None:
+        raise HTTPException(422, "Choose hiring positions for the new invitation.")
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         get_package(conn,ident,user)
-        added=conn.execute("INSERT OR IGNORE INTO contacts(id,reviewer,package) VALUES (?,?,?)",(uid(),user["id"],ident)).rowcount
+        added = not reinvite and conn.execute("INSERT OR IGNORE INTO contacts(id,reviewer,package) VALUES (?,?,?)",
+                                               (uid(),user["id"],ident)).rowcount
         row=conn.execute("SELECT id FROM contacts WHERE reviewer=? AND package=?",(user["id"],ident)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Contact not found.")
         contact=contact_for(conn,row["id"],user)
-        if added and body:
+        retry = reinvite and contact["status"] == "declined"
+        if (added or retry) and body:
             snapshot = invitation_snapshot(conn, body, user)
+            if retry:
+                conn.execute("UPDATE contacts SET status='pending' WHERE id=?", (contact["id"],))
             record_message(conn, contact["id"], user,
                            "I’m interested in your profile and think you could be a good fit for the following positions at our company.",
                            contact_invitation=snapshot)
         elif added:
             contact_notice(conn, contact, user, "Recruitment contact invitation", "invite")
-        return dict(contact)
+        return dict(contact_for(conn, contact["id"], user))
 
 
 @router.post("/contacts/{ident}/respond")
-def respond(ident: str,accept: bool,user=User):
+def respond(ident: str, accept: bool, message_id: int | None = None, user=User):
     role_required(user,"candidate")
     with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         contact_for(conn,ident,user)
+        latest = conn.execute("""SELECT id FROM messages WHERE contact=?
+                              AND contact_invitation_json IS NOT NULL ORDER BY id DESC LIMIT 1""", (ident,)).fetchone()
+        if message_id is not None and (latest is None or latest["id"] != message_id):
+            raise HTTPException(409, "This invitation has already been answered.")
         if not conn.execute("""UPDATE contacts SET status=?,activity=CURRENT_TIMESTAMP
                                WHERE id=? AND status='pending'""",("accepted" if accept else "declined",ident)).rowcount:
             raise HTTPException(409,"This invitation has already been answered.")
         row=contact_for(conn,ident,user)
-        contact_notice(conn,row,user,"Contact invitation accepted" if accept else "Contact invitation declined","response")
+        event = f"response:{latest['id']}" if latest else "response"
+        contact_notice(conn,row,user,"Contact invitation accepted" if accept else "Contact invitation declined",event)
         if accept:
             conn.execute("UPDATE packages SET analysis_status='queued' WHERE id=? AND analysis_status='idle' AND analysis IS NULL",(row["package"],))
             prepare_interview(conn,row)
@@ -602,7 +616,11 @@ def conversation_history(person_id: str, user=User):
                    CASE WHEN e.image IS NOT NULL THEN '/api/portal/packages/' || c.package || '/evidence/' || e.id || '/image'
                         END AS evidence_image,
                    CASE WHEN m.written_invitation THEN m.contact END AS written_contact,
-                   m.contact_invitation_json, m.contact AS contact_id, c.status AS contact_status
+                   m.contact_invitation_json, m.contact AS contact_id,
+                   CASE WHEN m.contact_invitation_json IS NOT NULL AND EXISTS (
+                       SELECT 1 FROM messages newer WHERE newer.contact=m.contact
+                       AND newer.id>m.id AND newer.contact_invitation_json IS NOT NULL
+                   ) THEN 'declined' ELSE c.status END AS contact_status
             FROM messages m JOIN contacts c ON c.id=m.contact JOIN packages p ON p.id=c.package
             LEFT JOIN evidence e ON e.package=c.package AND e.id=m.evidence_id
             WHERE (c.status='accepted' OR m.contact_invitation_json IS NOT NULL)

@@ -123,6 +123,13 @@ def notifications(user=User):
             WHERE account=? ORDER BY rowid DESC""",(user["id"],))]
 
 
+@router.post("/notifications/read-all")
+def read_all_notices(user=User):
+    with db() as conn:
+        conn.execute("UPDATE portal_notices SET seen=1 WHERE account=? AND seen=0", (user["id"],))
+    return {"ok": True}
+
+
 @router.post("/notifications/{ident}/read")
 def read_notice(ident: str, user=User):
     with db() as conn:
@@ -158,11 +165,12 @@ def directory(user=User):
 
 
 @router.post("/faculty")
-def upload_faculty(url: str=Form("",max_length=2048), document: list[UploadFile]|None=File(None),user=User):
-    return save_faculty(url,document,user)
+def upload_faculty(url: str=Form("",max_length=2048), document: list[UploadFile]|None=File(None),
+                   supplement: bool=Form(False),user=User):
+    return save_faculty(url,document,user,supplement=supplement)
 
 
-def save_faculty(url,document,user):
+def save_faculty(url,document,user,*,supplement=False):
     role_required(user, "reviewer")
     url = url.strip()
     if not url and not document:
@@ -191,6 +199,19 @@ def save_faculty(url,document,user):
             conn.execute("INSERT OR REPLACE INTO faculty_errors VALUES (?,?)",(user["id"],"Could not read the submitted source."))
         return faculty_profile(user["id"],user)
     with db() as conn:
+        if supplement and document:
+            conn.execute("BEGIN IMMEDIATE")
+            previous = conn.execute("""SELECT p.url,p.title,p.summary,p.keywords,c.institution,c.position,c.directions
+                                      FROM faculty_profiles p LEFT JOIN faculty_cards c ON c.reviewer=p.reviewer
+                                      WHERE p.reviewer=? AND p.status='ready'""",(user["id"],)).fetchone()
+            if previous:
+                url = url or previous["url"]
+                title = title or previous["title"]
+                institution = institution or previous["institution"] or ""
+                position = position or previous["position"] or ""
+                summary = "\n".join(dict.fromkeys(filter(None, [*previous["summary"].splitlines(), summary])))
+                directions = list(dict.fromkeys([*json.loads(previous["directions"] or "[]"), *directions]))
+                terms = list(dict.fromkeys([*terms, *json.loads(previous["keywords"])]))
         conn.execute("""INSERT OR REPLACE INTO faculty_profiles(reviewer,url,status,title,summary,keywords)
                      VALUES (?,?,?,?,?,?)""", (user["id"],url,"ready",title,summary,json.dumps(terms)))
         conn.execute("INSERT OR REPLACE INTO faculty_cards VALUES (?,?,?,?)",(user["id"],institution,position,json.dumps(directions)))
