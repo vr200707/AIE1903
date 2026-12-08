@@ -1,9 +1,11 @@
 """Candidate-linked dual-view upload, alignment, scan and evidence review API."""
 from __future__ import annotations
 import math
+import hashlib
+import json
 import uuid
 from typing import Callable, Literal
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StrictInt
 from app import seminar_store as store
@@ -90,43 +92,51 @@ def public(record: dict, summary: bool = False) -> dict:
 class SeminarRequest(BaseModel):
     contact_id: str
     title: str = Field(min_length=1, max_length=200)
+    nonce: str = Field(default_factory=lambda: uuid.uuid4().hex, min_length=8, max_length=100)
 
 
-def request_summary(record):
-    summary = {key: record[key] for key in ("id", "title", "candidate_name", "reviewer_name",
-                                         "contact_id", "recordings_submitted")}
-    summary["accepted"] = seminar_accepted(record)
-    return summary
+def session_access(conn, record, user):
+    managed = record.get("coordination_request")
+    if managed:
+        row = conn.execute("""SELECT q.candidate,q.reviewer,r.manager FROM seminar_requests q JOIN seminar_rounds r
+            ON r.id=q.round_id WHERE q.id=? AND q.seminar_id=? AND q.status='confirmed'""",
+            (managed,record["id"])).fetchone()
+        if not row or user["role"] not in row.keys() or row[user["role"]] != user["id"]:
+            return None
+        return user["role"] == "manager"
+    if record.get("contact_id") and user["role"] in ("candidate","reviewer") and record.get(user["role"]+"_id")==user["id"]:
+        return user["role"]=="reviewer"
+    return None
 
 
-def seminar_accepted(record):
-    return record.get("accepted", bool(record.get("recordings_submitted") or record.get("videos") or record.get("uploads")))
+def request_summary(conn,record,operator):
+    published=conn.execute("SELECT revision FROM seminar_publications WHERE session_id=?",(record["id"],)).fetchone()
+    return {**{k:record.get(k) for k in ("id","title","candidate_name","reviewer_name","contact_id","recordings_submitted",
+                                       "scheduled_at","stage","status","progress")}, "accepted":True,
+            "operator":"manager" if record.get("coordination_request") else "reviewer",
+            "can_operate":operator,"revision":published[0] if published else 0}
 
 
-def authorize_seminar(request: Request):
-    from app.portal_store import current_user, role_required
+def authorize_seminar(request: Request, response: Response):
+    from app.portal_store import current_user, db
+    response.headers["Cache-Control"]="private, no-store"
     user = current_user(request)
     request.state.seminar_user = user
     ident = request.path_params.get("session_id")
     if not ident:
         return
     record = get_record(ident)
-    if record.get(user["role"] + "_id") != user["id"]:
+    with db() as conn:
+        operator=session_access(conn,record,user)
+    if operator is None:
         raise HTTPException(404, "Seminar request not found.")
     operation = request.scope["route"].name
-    if operation == "accept_seminar":
-        role_required(user, "candidate")
+    if operation in {"session_info","published_report","published_video"}:
         return
-    if not seminar_accepted(record):
-        raise HTTPException(409, "The seminar invitation is awaiting acceptance.")
-    if operation in {"init_upload", "chunk", "complete", "submit_recordings"}:
-        role_required(user, "candidate")
-        if record["recordings_submitted"]:
-            raise HTTPException(409, "Recordings have already been submitted.")
-    else:
-        role_required(user, "reviewer")
-        if not record["recordings_submitted"]:
-            raise HTTPException(409, "Waiting for the candidate to submit recordings.")
+    if not operator:
+        raise HTTPException(403,"Only the seminar organizer can access the analysis workspace.")
+    if operation not in {"init_upload","chunk","complete","submit_recordings","read","video"} and not record["recordings_submitted"]:
+        raise HTTPException(409,"Submit the seminar recordings first.")
 
 
 def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None) -> APIRouter:
@@ -136,6 +146,9 @@ def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None)
     segments.recover_jobs()
 
     if profile_resolver is None:
+        from app.portal_store import db
+        from app.portal_api import notice
+
         @router.post('', status_code=201)
         def request_seminar(body: SeminarRequest, request: Request):
             from app.portal_api import contact_for
@@ -145,29 +158,85 @@ def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None)
             if not body.title.strip():
                 raise HTTPException(422, "Enter a seminar title.")
             with db() as conn:
+                conn.execute("BEGIN IMMEDIATE")
                 contact = contact_for(conn, body.contact_id, user, "accepted")
-            with store.lock:
-                record = store.create(contact["package"], body.title.strip())
-                record.update(contact_id=contact["id"], candidate_id=contact["owner"],
-                              reviewer_id=user["id"], candidate_name=contact["candidate_name"],
-                              reviewer_name=user["name"], accepted=False)
-                store.save(record)
-            return request_summary(record)
-
-        @router.post('/{session_id}/accept')
-        def accept_seminar(session_id: str):
-            with store.lock:
-                record = get_record(session_id)
-                if not seminar_accepted(record):
-                    record["accepted"] = True
-                    store.save(record)
-                return request_summary(record)
+                if not contact["booked"]:
+                    raise HTTPException(409,"The candidate must confirm the interview first.")
+                ident="sem_"+uuid.uuid5(uuid.NAMESPACE_URL,f"{user['id']}:{contact['id']}:{body.nonce}").hex
+                with store.lock:
+                    try:
+                        record=store.read(ident)
+                    except FileNotFoundError:
+                        record=store.create(contact["package"],body.title.strip(),session_id=ident,link=dict(
+                            contact_id=contact["id"],candidate_id=contact["owner"],reviewer_id=user["id"],
+                            candidate_name=contact["candidate_name"],reviewer_name=user["name"],accepted=True))
+                notice(conn,contact["owner"],"Seminar created","/seminar?session="+ident,ident,record["title"])
+                return request_summary(conn,record,True)
 
         @router.get('')
         def requests(request: Request):
             user = request.state.seminar_user
-            return [request_summary(r) for r in store.list_sessions()
-                    if r.get(user["role"] + "_id") == user["id"]]
+            with db() as conn:
+                return [request_summary(conn,r,op) for r in store.list_sessions()
+                        if (op:=session_access(conn,r,user)) is not None]
+
+        @router.get('/{session_id}/info')
+        def session_info(session_id:str,request:Request):
+            with db() as conn:
+                rec=get_record(session_id)
+                return request_summary(conn,rec,session_access(conn,rec,request.state.seminar_user))
+
+        def publication(session_id):
+            with db() as conn:
+                pub=conn.execute("SELECT revision,report FROM seminar_publications WHERE session_id=?",(session_id,)).fetchone()
+            if not pub:
+                raise HTTPException(404,"No report has been published yet.")
+            return {**json.loads(pub["report"]),"revision":pub["revision"]}
+
+        @router.get('/{session_id}/published')
+        def published_report(session_id:str):
+            return publication(session_id)
+
+        @router.get('/{session_id}/published/videos/{view}')
+        def published_video(session_id:str,view:View):
+            video=publication(session_id)["videos"].get(view)
+            if not video:
+                raise HTTPException(404,"Recording not included in this report.")
+            return FileResponse(store.directory(session_id)/video["filename"],headers={"Cache-Control":"private, no-store"})
+
+        @router.post('/{session_id}/publish')
+        def publish(session_id:str,request:Request):
+            from app import manager_mail
+            with db() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                with store.lock:
+                    rec=get_record(session_id)
+                    editable(rec)
+                    if rec["status"] not in ("completed","completed_with_warnings") or any(
+                        o.get("review_status","pending")=="pending" for o in rec["observations"]):
+                        raise HTTPException(409,"Finish a successful scan and review all observations before publishing.")
+                    snapshot={k:rec[k] for k in ("title","candidate_name","reviewer_name","videos","offset_ms")}
+                    snapshot["partial_scan"]=rec["status"]=="completed_with_warnings"
+                    snapshot["observations"]=[{k:o.get(k) for k in ("id","start_ms","end_ms","dimension","observed_action",
+                        "comment","review_status")} for o in rec["observations"]]
+                    payload=json.dumps(snapshot,sort_keys=True,ensure_ascii=False)
+                digest=hashlib.sha256(payload.encode()).hexdigest()
+                prior=conn.execute("SELECT revision,digest FROM seminar_publications WHERE session_id=?",(session_id,)).fetchone()
+                if prior and prior["digest"]==digest:
+                    return {"revision":prior["revision"]}
+                revision=prior["revision"]+1 if prior else 1
+                conn.execute("INSERT OR REPLACE INTO seminar_publications VALUES (?,?,?,?)",(session_id,revision,digest,payload))
+                subject=f"Seminar report {'updated' if prior else 'published'}: {rec['title']}"
+                path="/seminar?session="+session_id
+                if rec.get("coordination_request"):
+                    for account in (rec["candidate_id"],rec["reviewer_id"]):
+                        person=conn.execute("SELECT id,name,email FROM accounts WHERE id=?",(account,)).fetchone()
+                        manager_mail.queue(conn,request.state.seminar_user["id"],person,subject,
+                            f"Report version {revision} and the submitted recordings are available.",path,
+                            f"report:{revision}",rec["coordination_request"])
+                else:
+                    notice(conn,rec["candidate_id"],subject,path,f"{session_id}:report:{revision}")
+                return {"revision":revision}
     else:
         @router.post('', status_code=201)
         def create(body: Create):
@@ -208,7 +277,7 @@ def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None)
         with store.lock:
             record = get_record(session_id)
             editable(record)
-            if record.get("contact_id") and record["recordings_submitted"]:
+            if not profile_resolver and record["recordings_submitted"]:
                 raise HTTPException(409, "Recordings have already been submitted.")
             upload_id = uuid.uuid4().hex
             # One pending upload per view. Re-init abandons only unfinished chunks.
@@ -293,7 +362,7 @@ def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None)
     def submit_recordings(session_id: str, body: RecordingSubmission):
         with store.lock:
             record=get_record(session_id); editable(record)
-            if record.get("contact_id") and record["recordings_submitted"]:
+            if not profile_resolver and record["recordings_submitted"]:
                 raise HTTPException(409, "Recordings have already been submitted.")
             if not record['videos'].get('speaker'):
                 raise HTTPException(422, 'Speaker recording is required.')
@@ -457,13 +526,14 @@ def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None)
     def video(session_id: str, view: View):
         record=get_record(session_id)
         if view not in record['videos']: raise HTTPException(404,'Video not uploaded.')
-        return FileResponse(store.directory(session_id)/record['videos'][view]['filename'])
+        return FileResponse(store.directory(session_id)/record['videos'][view]['filename'],headers={"Cache-Control":"private, no-store"})
 
     @router.get('/{session_id}/frames/{frame_id}')
     def frame(session_id: str, frame_id: str):
         record=get_record(session_id)
         evidence=next((f for f in record['frames'] if f['id']==frame_id),None)
         if evidence is None: raise HTTPException(404,'Frame not found.')
-        return FileResponse(store.directory(session_id)/'frames'/evidence['filename'], media_type='image/jpeg')
+        return FileResponse(store.directory(session_id)/'frames'/evidence['filename'], media_type='image/jpeg',
+                            headers={"Cache-Control":"private, no-store"})
 
     return router

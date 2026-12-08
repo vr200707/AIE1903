@@ -6,11 +6,14 @@ import Starfield, { HERO_IMAGE } from "@/components/Starfield";
 import {CompanyFields,readPositions,type Position} from "@/components/company/CompanyFields";
 import ReviewerPicker, {type ReviewerChoice} from "@/components/company/ReviewerPicker";
 import { Section } from "@/components/Section";
-import { input, outline, pill, portal, stages, type Person } from "@/lib/portal";
+import ProfileFiles from "@/components/ProfileFiles";
+import { input, outline, pill, portal, stages } from "@/lib/portal";
+import { afterSignIn } from "@/lib/coordination";
 
 const modes = [
   { id: "candidate", label: "Candidate", description: "Manage your résumés, respond to invitations, and submit answers." },
   { id: "reviewer", label: "Reviewer", description: "Browse résumés, contact candidates, and review submissions." },
+  { id: "manager", label: "Seminar Manager", description: "Select participants, track their replies, and confirm seminar times." },
   { id: "company", label: "Register a company" },
 ] as const;
 
@@ -21,17 +24,17 @@ export default function SignIn() {
   const [register,setRegister]=useState(false);
   const [mode,setMode]=useState<(typeof modes)[number]["id"]>("candidate");
   const [registeredCompany,setRegisteredCompany]=useState<{name:string;code:string}>();
-  const role:Person["role"]=mode==="reviewer"?"reviewer":"candidate";
-  const activeRole=modes[role==="reviewer"?1:0];
+  const activeRole=modes.find(option=>option.id===mode)!;
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if(mode==="company")return;
     const form=new FormData(event.currentTarget);
     setBusy(true);setError("");
     try {
-      await portal(register?"/register":"/login","POST",register ? form : {role, email: form.get("email"), password: form.get("password")});
-      router.replace("/recruitment");
+      await portal(register?"/register":"/login","POST",register ? form : {role:mode, email: form.get("email"), password: form.get("password")});
+      router.replace(afterSignIn(mode, new URLSearchParams(window.location.search).get("next")));
     } catch(e) {setError(String(e instanceof Error?e.message:e));}
     finally {setBusy(false);}
   }
@@ -52,7 +55,7 @@ export default function SignIn() {
   return <main className="mx-auto max-w-xl space-y-5 px-5 py-12 text-ink">
     <Starfield image={HERO_IMAGE} calm />
     <header><p className="text-sm text-accent">AIE1903</p><h1 className="text-4xl font-semibold">Recruitment</h1></header>
-    <fieldset className="glass-bg grid grid-cols-3 gap-1 rounded-xl border border-ink/15 p-1" disabled={busy}>
+    <fieldset className="glass-bg grid grid-cols-2 gap-1 rounded-xl border border-ink/15 p-1 sm:grid-cols-4" disabled={busy}>
       <legend className="sr-only">Sign-in and registration</legend>
       {modes.map(option => (
         <label key={option.id} className="relative min-w-0">
@@ -77,20 +80,20 @@ export default function SignIn() {
         </div>
       </form>}
     </Section> :
-    <Section title={register ? `Create a ${role} account` : `${activeRole.label} sign in`} collapsible={false}>
-      <form key={role} onSubmit={submit} className="space-y-3">
-        {!register && <p className="text-sm text-ink/75">{activeRole.description}</p>}
-        {register && <input type="hidden" name="role" value={role} />}
+    <Section title={register ? `Create a ${activeRole.label} account` : `${activeRole.label} sign in`} collapsible={false}>
+      <form key={mode} onSubmit={submit} className="space-y-3">
+        {!register && "description" in activeRole && <p className="text-sm text-ink/75">{activeRole.description}</p>}
+        {register && <input type="hidden" name="role" value={mode} />}
         {register && <label className="block">Full name<input name="name" autoComplete="name" className={input} required /></label>}
         <label className="block">Email<input name="email" type="email" autoComplete="email" className={input} required /></label>
         <label className="block">Password<input name="password" type="password" autoComplete={register?"new-password":"current-password"} minLength={register?10:undefined} className={input} required /></label>
-        {register && role==="reviewer" && <>
+        {register && mode==="reviewer" && <>
           <label className="block">Company code (optional)<input name="company" className={input} /></label>
         </>}
-        {register && role==="candidate" && <>
+        {register && mode==="candidate" && <>
           {([["Phone number","phone"],["School","school"],["Highest qualification","degree"]] as const).map(([label,name])=><label key={name} className="block">{label}<input name={name} className={input} required /></label>)}
           <label className="block">Current stage<select className={input} name="stage">{stages.map(s=><option key={s}>{s}</option>)}</select></label>
-          <label className="block">First résumé (PDF)<input type="file" className={input} name="cv" accept="application/pdf" required /></label>
+          <ProfileFiles label="First résumé (PDF or ordered PNG/JPG pages)" name="cv" required/>
         </>}
         {error && <p role="alert" className="text-rose-800">{error}</p>}
         <div className="flex flex-wrap gap-2">

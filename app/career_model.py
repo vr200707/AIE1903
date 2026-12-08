@@ -11,7 +11,7 @@ from pypdf.errors import PdfReadError
 
 from app.portal_store import ROOT
 
-SAMPLES = json.loads(Path(__file__).with_name("career_model_samples.json").read_text())
+SAMPLES = json.loads(Path(__file__).with_name("career_model_samples.json").read_text(encoding="utf-8"))
 
 
 def sample_model(name, package):

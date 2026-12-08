@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import smtplib
+import ssl
 import threading
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -146,6 +147,23 @@ def get_smtp_settings_masked() -> dict[str, Any]:
     }
 
 
+def delivery_error(exc):
+    stage=getattr(exc,"delivery_stage","connection")
+    code=getattr(exc,"smtp_code",None)
+    if isinstance(exc,smtplib.SMTPRecipientsRefused):
+        stage="recipient"
+        code=next((v[0] for v in exc.recipients.values()),None)
+    elif isinstance(exc,smtplib.SMTPSenderRefused): stage="sender"
+    elif isinstance(exc,smtplib.SMTPDataError): stage="data"
+    elif isinstance(exc,smtplib.SMTPAuthenticationError): stage="authentication"
+    elif isinstance(exc,ssl.SSLError): stage="TLS"
+    hint={"connection":"Check the host, port and network.","TLS":"Check the port, TLS mode and certificate.",
+          "authentication":"Check the SMTP username and app password.","sender":"Check the authorized From address.",
+          "recipient":"Check the recipient address.","data":"The provider refused the message content.",
+          "delivery":"Check the provider's delivery policy."}[stage]
+    return f"SMTP {stage} failed"+(f" ({code})" if isinstance(code,int) else "")+". "+hint
+
+
 def _send_with_settings(
     settings: dict[str, Any],
     *,
@@ -160,21 +178,29 @@ def _send_with_settings(
     message.set_content(body_text)
 
     port = int(settings["smtp_port"])
-    if port == 465:
-        client: smtplib.SMTP = smtplib.SMTP_SSL(
-            settings["smtp_host"],
-            port,
-            timeout=20,
-        )
-    else:
-        client = smtplib.SMTP(settings["smtp_host"], port, timeout=20)
-        if settings.get("tls", True):
-            client.starttls()
+    context = ssl.create_default_context()
+    client=None
+    stage="connection"
     try:
+        client=(smtplib.SMTP_SSL(settings["smtp_host"],port,timeout=20,context=context) if port==465
+                else smtplib.SMTP(settings["smtp_host"],port,timeout=20))
+        if port != 465 and settings.get("tls", True):
+            stage="TLS"
+            client.starttls(context=context)
+        stage="authentication"
         client.login(settings["username"], settings["password"])
+        stage="delivery"
         client.send_message(message)
+    except (OSError,smtplib.SMTPException,ValueError) as exc:
+        exc.delivery_stage=stage
+        raise
     finally:
-        client.quit()
+        # A disconnect after DATA was accepted must not turn a sent item into a retry.
+        try:
+            if client is not None:
+                client.quit()
+        except (OSError, smtplib.SMTPException):
+            client.close()
 
 
 def _attempt_send(item: dict[str, Any]) -> dict[str, Any]:

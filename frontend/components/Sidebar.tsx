@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { ContactRound, GitPullRequest, Mail, NotebookPen, Users, University } from "lucide-react";
 import AccountMenu from "./AccountMenu";
 import type { Person } from "@/lib/portal";
 const NAV = [
@@ -52,13 +53,22 @@ function BrandAvatar() {
 /** 左侧导航栏：品牌区 + 页面导航 + 底部身份位。玻璃质感，与背景同色。 */
 export default function Sidebar({ user }: { user: Person }) {
   const pathname = usePathname();
+  const router = useRouter();
   const reviewer = user.role === "reviewer";
+  const manager = user.role === "manager";
+  const entries = manager ? [
+    {href:"/manager/candidates",label:"Candidates",icon:<Users size={17}/>},
+    {href:"/manager/reviewers",label:"Reviewers",icon:<ContactRound size={17}/>},
+    {href:"/manager/matching",label:"Seminar coordination",icon:<GitPullRequest size={17}/>},
+    {href:"/manager/results",label:"Results",icon:<NotebookPen size={17}/>},
+    {href:"/manager/email",label:"Email settings",icon:<Mail size={17}/>},
+  ] : reviewer ? [...NAV, {href:`/faculty/${user.id}`,label:"My reviewer profile",icon:<University size={17}/>}]:[...NAV.slice(0,2),{href:"/faculty",label:"Reviewer directory",icon:<ContactRound size={17}/>}];
   const brand = (
-    <Link href="/recruitment" className="flex items-center gap-2.5 px-2">
+    <Link href={manager?"/manager":"/recruitment"} className="flex items-center gap-2.5 px-2">
       <BrandAvatar />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium text-ink">
-          {reviewer ? "Reviewer" : "Candidate"}
+          {manager ? "Seminar Manager" : reviewer ? "Reviewer" : "Candidate"}
         </span>
         <span className="block truncate text-xs text-ink/75">AIE1903 · v3.0</span>
       </span>
@@ -67,19 +77,18 @@ export default function Sidebar({ user }: { user: Person }) {
 
   return (
     <>
-      <div className="fixed left-4 top-4 z-30 rounded-lg bg-[#eaf1f6]/95 py-1 backdrop-blur-xl lg:hidden">{brand}</div>
-      <div className="fixed bottom-3 left-3 z-30 min-w-44 max-w-[calc(100vw-1.5rem)] rounded-xl border border-ink/10 bg-[#eaf1f6]/95 backdrop-blur-xl lg:hidden">
-        <AccountMenu user={user} />
-      </div>
-      <nav aria-label="Mobile navigation" className="absolute right-3 top-5 z-30 flex gap-3 text-sm lg:hidden">
-        <Link href="/recruitment">Recruitment</Link><Link href="/seminar">Seminar</Link>
+      <nav aria-label="Mobile navigation" className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2 text-sm lg:hidden">
+        {brand}
+        <select aria-label="Workspace navigation" className="max-w-full rounded border border-ink/15 p-1" value={entries.some(e=>e.href===pathname)?pathname:""}
+          onChange={e=>router.push(e.target.value)}><option value="" disabled>Workspace</option>
+          {entries.map(e=><option key={e.href} value={e.href}>{e.label}</option>)}</select>
       </nav>
     <aside className="sticky top-0 z-20 hidden h-screen w-[220px] shrink-0 flex-col border-r border-ink/[0.07] bg-ink/[0.03] px-4 py-6 backdrop-blur-2xl lg:flex">
       <div className="mb-9">{brand}</div>
 
       {/* 导航 */}
       <nav className="flex flex-col gap-1">
-        {(reviewer ? NAV : NAV.slice(0, 2)).map((item) => {
+        {entries.map((item) => {
           const active =
             item.href === "/"
               ? pathname === "/" || pathname.startsWith("/interview")

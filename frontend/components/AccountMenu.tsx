@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { portal, type Person } from "@/lib/portal";
 
-export default function AccountMenu({ user }: { user: Person }) {
+export default function AccountMenu({ user, inHeader = false }: { user: Person; inHeader?: boolean }) {
   const router = useRouter();
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -13,7 +13,7 @@ export default function AccountMenu({ user }: { user: Person }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const initial = (user.name.match(/[\p{Script=Han}a-z]/iu)?.[0] ?? Array.from(user.name.trim())[0] ?? user.email[0]).toUpperCase();
-  const role = user.role === "candidate" ? "Candidate" : "Reviewer";
+  const role = {candidate:"Candidate", reviewer:"Reviewer", manager:"Seminar Manager"}[user.role];
 
   useEffect(() => {
     if (!open) return;
@@ -49,7 +49,7 @@ export default function AccountMenu({ user }: { user: Person }) {
   return (
     <div ref={menu} className="relative shrink-0">
       {open && (
-        <div className="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] space-y-3 rounded-xl border border-ink/15 bg-[#f3f8fc] p-3 shadow-xl">
+        <div className={`absolute left-0 z-30 w-64 max-w-[calc(100vw-2rem)] space-y-3 rounded-xl border border-ink/15 bg-[#f3f8fc] p-3 shadow-xl ${inHeader?"top-full mt-1":"bottom-full mb-2"}`}>
           <div>
             <p className="font-medium text-ink">{user.name}</p>
             <p className="break-all text-sm text-ink/75">{user.email}</p>
@@ -78,9 +78,9 @@ export default function AccountMenu({ user }: { user: Person }) {
         <span aria-hidden="true" data-account-initial className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-deep text-sm font-medium text-white">{initial}</span>
         <span className="min-w-0">
           <span className="block truncate text-sm text-ink">{user.name}</span>
-          <span className="block truncate text-xs text-ink/75">{role}</span>
+          {!inHeader&&<span className="block truncate text-xs text-ink/75">{role}</span>}
         </span>
-        <span aria-hidden="true" className="ml-auto text-xs text-ink/65">{open ? "⌄" : "⌃"}</span>
+        <span aria-hidden="true" className="ml-auto text-xs text-ink/65">{open !== inHeader ? "⌄" : "⌃"}</span>
       </button>
     </div>
   );

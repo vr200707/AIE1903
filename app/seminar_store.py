@@ -25,7 +25,7 @@ def directory(session_id: str) -> Path:
 
 def read(session_id: str) -> dict:
     with lock:
-        return json.loads((directory(session_id) / 'session.json').read_text())
+        return json.loads((directory(session_id) / 'session.json').read_text(encoding='utf-8'))
 
 
 def save(record: dict) -> None:
@@ -38,11 +38,12 @@ def save(record: dict) -> None:
         temporary.replace(folder / 'session.json')
 
 
-def create(profile_id: str, title: str) -> dict:
-    record = {'id': 'sem_' + uuid.uuid4().hex, 'profile_id': profile_id, 'title': title,
+def create(profile_id: str, title: str, *, session_id: str | None = None, link: dict | None = None) -> dict:
+    record = {'id': session_id or 'sem_' + uuid.uuid4().hex, 'profile_id': profile_id, 'title': title,
               'videos': {}, 'uploads': {}, 'offset_ms': 0, 'aligned': False, 'recordings_submitted': False,
               'status': 'created', 'stage': 'upload', 'progress': {'done': 0, 'total': 0},
               'warnings': [], 'error': None, 'frames': [], 'observations': [], 'transcript': []}
+    record.update(link or {})
     save(record)
     return record
 

@@ -3,6 +3,7 @@ import os
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
@@ -859,6 +860,8 @@ class InterviewApiTests(unittest.TestCase):
             interview_service,
             "analyze_interview",
             return_value=stub_report,
+        ), ThreadPoolExecutor(max_workers=1) as executor, mock.patch.object(
+            interview_service, "_ANALYSIS_POOL", executor
         ):
             started = self.client.post(
                 f"/api/interview/interviews/{interview_id}/analyze"

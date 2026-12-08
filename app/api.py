@@ -174,8 +174,10 @@ def _ensure_cv_images(upload_id: str, entry: dict[str, Any]) -> list[dict[str, A
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI):
+    from app.portal_worker import workers
     load_profile_snapshots()
-    yield
+    with workers():
+        yield
 
 
 app = FastAPI(
@@ -1059,10 +1061,12 @@ app.include_router(create_workflow_router(_resolve_interview_profile))
 
 # The portal is the authenticated entry point for new recruitment cases.
 from app.portal_api import router as portal_router
+from app.manager_api import router as manager_router
 from app.portal_store import current_user as portal_user, initialize as initialize_portal
 
 initialize_portal()
 app.include_router(portal_router)
+app.include_router(manager_router)
 
 
 @app.middleware("http")

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Allow a 20 MB resume plus multipart framing and up to 12 local OCR passes.
+  experimental: {proxyClientMaxBodySize:"22mb",proxyTimeout:600_000},
   // 将 /api/* 代理到后端，避免浏览器跨域（CORS）
   async rewrites() {
     return [

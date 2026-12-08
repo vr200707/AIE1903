@@ -2,8 +2,7 @@
 import json
 import os
 from contextlib import contextmanager
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -129,7 +128,7 @@ def approve(case_id: str):
 
 
 def local_now():
-    return datetime.now(ZoneInfo("Asia/Kuala_Lumpur"))
+    return datetime.now(timezone(timedelta(hours=8)))
 
 
 @router.get("/availability")

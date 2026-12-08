@@ -4,9 +4,9 @@ import { seminarRequest, uploadSeminarVideo, timecode, type Seminar, type View }
 
 const button="rounded-full bg-ink px-5 py-2 text-sm text-white transition hover:bg-ink/90 disabled:opacity-40";
 
-export default function Submission({ invitation, refresh }: { invitation: {id: string}; refresh: () => Promise<void> }) {
+export default function Submission({ invitation, refresh }: { invitation: {id: string;videos?:Seminar["videos"]}; refresh: () => Promise<void> }) {
   const [files,setFiles]=useState<Partial<Record<View,File>>>({});
-  const [videos,setVideos]=useState<Seminar["videos"]>({});
+  const [videos,setVideos]=useState<Seminar["videos"]>(invitation.videos??{});
   const [omitScreen,setOmitScreen]=useState(false);
   const [progress,setProgress]=useState("");
   const [error,setError]=useState("");

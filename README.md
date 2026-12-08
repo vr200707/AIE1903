@@ -1,4 +1,6 @@
-# AIE1903 Candidate Document Intelligence
+# AIE1903 招聘与 Seminar 工作台
+
+**第一次运行请从[三端网站安装与验收](docs/fresh-install.md)开始。** 同一个网站提供 Candidate、Reviewer 和 Seminar Manager 三个入口，包含共享 Profile、招聘笔试与面试、消息通知、自动排期及线下 Seminar 录像分析。克隆后自行注册，不需要现有账号、数据库或预览包。
 
 AIE1903 Project 1 将候选人的 CV、Cover Letter、Research Statement 和 Teaching
 Statement 转换为结构化、可检索、可追溯证据的候选人档案，并提供面向招聘评审的
@@ -7,9 +9,7 @@ Web 界面。
 `main` 分支包含当前可运行的全栈实现。本项目面向课程演示与评估，暂未接入生产级
 数据库、任务队列和权限体系。
 
-> **课程演示声明：** 当前版本使用进程内存储和后台线程池，不提供生产级鉴权、
-> 数据隔离或持久化。请勿上传真实候选人的简历、联系方式或其他敏感材料。
-> 需要真实数据时必须先完成 P1/P2 的持久化、访问控制和审计改造。
+> **课程演示声明：** 三端门户使用本地 SQLite、会话鉴权和文件存储；部分旧版 Project 1 接口仍使用进程内状态。请在可信环境中使用合成材料，不要把此演示直接开放到公网。下文保留了 Project 1/2 的技术背景，三端操作以新安装指南为准。
 
 ## 运行状态与数据边界
 
@@ -436,3 +436,8 @@ Optional `SEMINAR_VISION_API_KEY` and `SEMINAR_VISION_BASE_URL` override the
 existing DeepSeek credentials/endpoint. P1/P2 model settings are unchanged.
 The adapter sends actual JPEG image content, not video filenames or transcripts
 pretending to be visual evidence. See [Project 3 setup and acceptance](docs/seminar.md).
+
+## Manager Seminar Coordination
+
+Register as a manager at `/sign-in` and open `/manager` to coordinate seminars.
+See [mail configuration and end-to-end acceptance](docs/manager-seminars.md).
