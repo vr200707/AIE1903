@@ -4,13 +4,17 @@ import { Suspense, useCallback, useEffect, useState, type FormEvent } from "reac
 import { useWorkspaceAccount } from "@/components/PortalGate";
 import { Section } from "@/components/Section";
 import Link from "next/link";
+import { Star } from "lucide-react";
 import {useRouter,useSearchParams} from "next/navigation";
 import { seminarRequest } from "@/lib/seminar";
 import ReviewerDetails from "@/components/recruitment/ReviewerDetails";
 import ContactCompany from "@/components/recruitment/ContactCompany";
+import ContactInvitationDialog from "@/components/recruitment/ContactInvitationDialog";
 import Messages from "@/components/recruitment/Messages";
 import ProfileFiles from "@/components/ProfileFiles";
 import RecruitmentGuide from "@/components/recruitment/RecruitmentGuide";
+import EvidenceReview from "@/components/recruitment/EvidenceReview";
+import InterviewFollowUps from "@/components/recruitment/InterviewFollowUps";
 import AvatarPreview from "../career-model/AvatarPreview";
 import { card, input, outline, pill, portal, stages, type Person } from "@/lib/portal";
 
@@ -62,6 +66,8 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
   const [contacts,setContacts]=useState<Contact[]>([]);
   const [tab,setTab]=useState<Tab>(contactId || progress ? "contacts" : "packages");
   const [favorites,setFavorites]=useState(false);
+  const [animatedStar,setAnimatedStar]=useState<string>();
+  const [invitation,setInvitation]=useState<Package>();
   const [selected,setSelected]=useState(contactId);
   const [evidence,setEvidence]=useState<Evidence[]>([]);
   const [profile,setProfile]=useState<Profile>();
@@ -103,7 +109,8 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
   const caseId=contact?.case_id;
   const hasFlow=Boolean(flow);
   useEffect(()=>{
-    if(hasFlow&&window.location.hash==="#interview")document.getElementById("interview")?.scrollIntoView();
+    const section=window.location.hash.slice(1);
+    if(hasFlow&&["interview","evidence-review"].includes(section))document.getElementById(section)?.scrollIntoView();
   },[hasFlow,contactId]);
   useEffect(()=>{
     if(!caseId||tab!=="contacts")return;
@@ -130,14 +137,21 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
       if(activePackage&&(!reviewer||accepted)) setEvidence(await portal<Evidence[]>("/packages/"+activePackage+"/evidence"));
     });
   }
+  function toggleStar(item: Package) {
+    return act(async () => {
+      const {favorite} = await portal<{favorite: boolean}>(`/packages/${item.id}/favorite?enabled=${!item.favorite}`, "PUT");
+      setItems(current => current.map(entry => entry.id === item.id ? {...entry, favorite} : entry));
+      setAnimatedStar(favorite ? item.id : undefined);
+    });
+  }
   function formData(e:FormEvent<HTMLFormElement>) {e.preventDefault();return new FormData(e.currentTarget);}
   function choose(id:string){if(id===selected)return;setSelected(id);setProfile(undefined);setFlow(undefined);setEvidence([]);setAnswers({});setRating("");}
   return <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-8 text-ink md:px-10">
-    {detail && <Link className="text-sm text-accent" href="/recruitment?tab=progress">← Back to candidate progress</Link>}
+    {detail && <Link className={outline+" inline-flex text-accent"} href="/recruitment?tab=progress">← Back to candidate progress</Link>}
     <header className="flex flex-wrap items-start justify-between gap-4">
-      <div><p className="text-sm text-accent">{reviewer?"Reviewer workspace":"Candidate workspace"}{user?", "+user.name:""}</p>
+      <div>{!detail && <p className="text-sm text-accent">{reviewer?"Reviewer workspace":"Candidate workspace"}{user?", "+user.name:""}</p>}
         <h1 className="mt-1 text-4xl font-semibold sm:text-5xl">{detail ? contact?.candidate_name || "Candidate profile" : "Recruitment"}</h1></div>
-      <div className="flex flex-wrap items-center gap-2">{user.role!=="manager"&&<><RecruitmentGuide key={user.id} role={user.role}/><Messages user={user} requestedConversation={peer} onClose={()=>{if(peer)router.replace("/recruitment");}}/></>}</div>
+      <div className="flex flex-wrap items-center gap-2">{user.role!=="manager"&&<><RecruitmentGuide key={user.id} role={user.role}/><Messages user={user} requestedConversation={peer} onClose={()=>{if(peer)router.replace("/recruitment");}} onInvitationResponse={()=>void refresh().catch(()=>{})}/></>}</div>
     </header>
     {!detail && <nav aria-label="Workspace" className="flex flex-wrap gap-2">
       <button className={tab==="packages"?pill:outline} onClick={()=>setTab("packages")}>{reviewer?"Market":"My résumés"}</button>
@@ -147,16 +161,22 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
     {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-900">{error}</p>}
     {tab==="packages"&&<>
       <Section title={reviewer?"Candidate market":"My résumés"} collapsible={false}>
-        {reviewer&&<label className="mb-4 flex items-center gap-2"><input type="checkbox" checked={favorites} onChange={e=>setFavorites(e.target.checked)}/> Show saved résumés</label>}
+        {reviewer&&<label className="mb-4 flex items-center gap-2"><input type="checkbox" checked={favorites} onChange={e=>setFavorites(e.target.checked)}/> Show starred résumés</label>}
         <div className="grid gap-3 md:grid-cols-2">
           {items.filter(p=>!reviewer||!favorites||p.favorite).map(p=><article key={p.id} className={card}>
             <h3 className="font-semibold">{reviewer?p.name:p.filename}</h3><p className="text-sm text-ink/75">{reviewer?[p.school,p.degree,p.stage].filter(Boolean).join(", "):p.stage}</p>
             <div className="flex flex-wrap gap-2">
               <a className={outline} href={"/api/portal/packages/"+p.id+"/pdf"} target="_blank" rel="noreferrer">View résumé</a>
               <Link className={outline} href={`/profiles/${p.id}`}>Open profile, {p.analysis_status==="ready"?"Ready":p.analysis_status==="failed"?"Failed":"Generating"}</Link>
-              {reviewer&&<><button className={outline} disabled={busy} onClick={()=>run("/packages/"+p.id+"/favorite?enabled="+!p.favorite,undefined,"PUT")}>{p.favorite?"Unsave":"Save"}</button>
+              {reviewer&&<><button type="button" className={outline+" inline-flex items-center gap-1.5 aria-pressed:border-amber-500/60 aria-pressed:text-amber-950"}
+                disabled={busy} aria-pressed={p.favorite} onClick={()=>void toggleStar(p)}>
+                <Star aria-hidden="true" size={16} fill={p.favorite?"currentColor":"none"}
+                  className={p.favorite?"text-amber-500"+(animatedStar===p.id?" motion-safe:animate-[resume-star-pop_400ms_ease-out]":""):""}
+                  onAnimationEnd={()=>setAnimatedStar(current=>current===p.id?undefined:current)}/>
+                Star
+              </button>
                 {!p.contact_status
-                  ? <button className={pill} disabled={busy} onClick={()=>run("/packages/"+p.id+"/invite")}>Send contact invitation</button>
+                  ? <button className={pill} disabled={busy} onClick={()=>setInvitation(p)}>Send contact invitation</button>
                   : <span className="self-center text-sm" role="status">{p.contact_status==="pending"?"Invitation sent":titleFor(p.contact_status)}</span>}</>}
             </div>
           </article>)}
@@ -204,7 +224,10 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
             {detail && <p>{[items.find(p=>p.id===contact.package)?.school,items.find(p=>p.id===contact.package)?.degree,items.find(p=>p.id===contact.package)?.stage].filter(Boolean).join(", ")}</p>}
             <p>{detail?<a className="text-accent link-btn" href={`/api/portal/packages/${contact.package}/pdf`} target="_blank" rel="noreferrer">View résumé</a>:contact.filename}{!reviewer&&[contact.company,contact.reviewer_email].filter(Boolean).map((value,i)=><span key={i}>, {value}</span>)}</p>
             {!reviewer&&<p className="mt-2 text-sm font-medium text-accent">{progressLabel(contact.progress,false)}</p>}
-            <Link className="text-accent link-btn" href={`/profiles/${contact.package}`}>Open candidate profile</Link>
+            <Link className="text-accent link-btn" href={{
+              pathname: `/profiles/${contact.package}`,
+              query: detail ? { return_contact: contact.id } : undefined,
+            }}>Open candidate profile</Link>
           </div>
           {accepted && reviewer && <AvatarPreview contactId={contact.id} name={contact.candidate_name}/>}
         </div>
@@ -224,6 +247,7 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
       {accepted&&!!evidence.length&&<details><summary>Historical evidence (read only)</summary>{evidence.map(item=><p key={item.id}>
         {item.label}, {titleFor(item.state)} {item.url&&<a href={item.url} target="_blank" rel="noreferrer">Link</a>}
         {item.image&&<a href={`/api/portal/packages/${activePackage}/evidence/${item.id}/image`} target="_blank" rel="noreferrer">Attachment</a>}</p>)}</details>}
+      {reviewer && accepted && contact && flow && <EvidenceReview key={contact.id} root={root} packageId={contact.package}/>}
       {accepted&&reviewer&&<Section title="Reviewer notes" collapsible={false}><div className="space-y-3">
         <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
           {profile?.result&&<form className="flex w-full min-w-0 flex-wrap items-end gap-2 sm:w-auto sm:flex-nowrap"
@@ -247,6 +271,13 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
           </form>
         </li>)}</ol>
           <button className={pill} disabled={busy} onClick={()=>run(root+"/recruitment/finalize")}>Finalize questions</button></>}
+        {reviewer&&flow.stage==="pre_interview"&&!flow.submitted&&<>
+          <p role="status">The questions are finalized. Waiting for {contact?.candidate_name ?? "the candidate"} to submit written answers.</p>
+          {!!flow.questions?.length&&<details className={card}>
+            <summary className="cursor-pointer font-medium">View finalized questions ({flow.questions.length})</summary>
+            <ol className="list-decimal space-y-2 pl-5">{flow.questions.map(q=><li key={q.question_id}>{q.text}</li>)}</ol>
+          </details>}
+        </>}
         {!reviewer&&flow.stage==="question_review"&&<p>Your reviewer is preparing the questions.</p>}
         {!reviewer&&flow.stage==="pre_interview"&&!flow.submitted&&<>
           {flow.questions?.map(q=><label className="block" key={q.question_id}>{q.text}<textarea className={input} maxLength={6000} value={answers[q.question_id]??""} onChange={e=>setAnswers({...answers,[q.question_id]:e.target.value})}/></label>)}
@@ -254,6 +285,7 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
         </>}
         {!reviewer&&flow.submitted&&!flow.interview_at&&<p>Your answers are waiting for review.</p>}
         {reviewer&&flow.report&&<><p>{flow.report.summary}</p>{flow.questions?.map(q=><div className={card} key={q.question_id}><strong>{q.text}</strong><p>{flow.report?.answers[q.question_id]}</p><p className="text-sm text-ink/75">{flow.report?.comments[q.question_id]}</p></div>)}
+          <InterviewFollowUps key={root} root={root}/>
           {!flow.booked&&<form className="space-y-2" onSubmit={e=>{const data=formData(e);void run(root+"/recruitment/interview",{time:data.get("time")+"+08:00",location:data.get("location")});}}>
             <label className="block">Interview time (UTC+8)<input className={input} type="datetime-local" name="time" required /></label>
             <label className="block">Interview location<input className={input} name="location" maxLength={300} required /></label>
@@ -263,5 +295,11 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
       </div></Section>}
       </>}
     </>}
+    {invitation && <ContactInvitationDialog packageId={invitation.id} name={invitation.name} primaryCompany={user.company}
+      onClose={()=>setInvitation(undefined)} onSent={status=>{
+        setItems(current=>current.map(item=>item.id===invitation.id?{...item,contact_status:status}:item));
+        setInvitation(undefined);
+        void refresh().catch(()=>{});
+      }}/>}
   </main>;
 }

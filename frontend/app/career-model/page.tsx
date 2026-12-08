@@ -28,10 +28,8 @@ function ModelWorkspace() {
     ? candidates.find(candidate=>candidate.id===requested)
     : candidates.find(candidate=>candidate.candidate_name==="Yucheng Lin") ?? candidates[0];
   const snapshot=useCareerModel(contact?.id);
-  if(!contact) return <main className="p-8 text-ink/90">
-    <Link href="/recruitment?tab=progress" className="link-btn">Back to candidate progress</Link>
-    <p className="mt-4">{error || (contacts?"No connected résumé is available.":"Loading career model…")}</p>
-  </main>;
+  const returnContact = contact?.id ?? requested;
+  const backHref = returnContact ? `/recruitment?contact=${encodeURIComponent(returnContact)}` : "/recruitment?tab=progress";
   const model=snapshot?.model;
   const resume=model?.resume;
   const fallbackCard = {
@@ -40,26 +38,20 @@ function ModelWorkspace() {
       ? "Open the source résumé to review the candidate’s experience."
       : "Analyze this résumé in Recruitment to show its details here.",
   };
-  return <main className="min-h-screen px-5 py-7 text-[#132c42] md:px-9 lg:px-10">
-    <div className="mx-auto max-w-[1440px]">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#c8d8e3] pb-4">
-        <Link className="text-sm font-medium text-[#236279] link-btn" href={`/recruitment?contact=${encodeURIComponent(contact.id)}`}>← Back to candidate profile</Link>
-        <nav aria-label="Candidates" className="flex flex-wrap gap-2">
-          {candidates.map(c=><Link key={c.id} aria-current={contact.id===c.id?"page":undefined} href={`/career-model?contact=${c.id}`} className={`rounded-full border px-4 py-2 text-sm transition active:scale-95 ${contact.id===c.id?"border-[#173951] bg-[#173951] text-white":"border-[#c2d5e3] hover:bg-white"}`}>{c.candidate_name}</Link>)}
-        </nav>
-      </div>
-      <header className="py-7 sm:py-9">
-        <p className="text-sm font-medium text-[#37647b]">Career model, Interactive résumé</p>
-        <h1 className="mt-2 font-display text-[clamp(2.5rem,5.5vw,5.5rem)] leading-[.98] tracking-[-.045em]">{contact.candidate_name}</h1>
-        {resume?.subtitle && <p className="mt-3 text-lg text-[#49677c]">{resume.subtitle}</p>}
+  return <main className="flex h-dvh flex-col overflow-hidden bg-[#32271f] text-[#f7efdd]">
+      <header className="relative z-30 flex shrink-0 flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[#efd8ae]/20 px-4 py-3 sm:px-6">
+          <Link className="rounded-full border border-[#efd8ae]/40 px-3 py-1.5 text-sm hover:bg-white/10" href={backHref}>
+            ← {returnContact ? "Back to candidate profile" : "Back to candidate progress"}
+          </Link>
+          {contact && <h1 className="font-serif text-xl">{contact.candidate_name}</h1>}
+          {resume?.subtitle && <p className="text-sm text-[#efdbbb]">{resume.subtitle}</p>}
       </header>
-      {model && resume
+      {contact && model && resume
         ? <AvatarGallery key={contact.id} sections={resume.displayCards.length ? resume.displayCards : [fallbackCard]}
-            candidateId={contact.id} sourcePDF={resume.sourcePDF}
+            candidateId={contact.id} sourcePDF={resume.sourcePDF} personalProfile={model.personalProfile}
             renderModel={(pose,pointer)=><ImportedAvatar url={avatarAssets[model.candidate.avatarModelId]} pose={pose} pointer={pointer}/>}/>
-        : <p role="status">{snapshot?.error || "Loading avatar…"}</p>}
-      {resume?.isSample && <p className="mt-4 text-xs text-[#49677c]">Experiences are curated from this fictional sample résumé.</p>}
-    </div>
+        : <p className="p-6" role="status">{error || snapshot?.error || (contact ? "Loading avatar…" : contacts ? "No connected résumé is available." : "Loading career model…")}</p>}
+      {resume?.isSample && <p className="shrink-0 border-t border-[#efd8ae]/20 px-4 py-2 text-xs text-[#efdbbb] sm:px-6">Experiences are curated from this fictional sample résumé.</p>}
   </main>;
 }
 

@@ -83,6 +83,7 @@ export default function CompanySettings(){
         :<Section key={company.code} title={company.name} collapsible={false}>
           <div className="space-y-3">
             <p>Company code, {company.code}</p>
+            {company.description&&<p className="whitespace-pre-wrap break-words">{company.description}</p>}
             {company.website && <a href={company.website} target="_blank" rel="noreferrer" className="break-all text-accent link-btn">Company website</a>}
             {company.positions.map((position,index)=><article key={index}>
               <h2 className="font-semibold">{position.title}</h2><p className="whitespace-pre-wrap">{position.description}</p>

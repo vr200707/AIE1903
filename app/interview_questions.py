@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import partial
 from typing import Any, Iterable
 
 from app.interview_llm import chat_json, input_char_budget, model_name, trim_text
@@ -79,12 +80,12 @@ COMPETENCIES = {
 }
 
 
-def _iter_evidence(node: dict[str, Any], path: str) -> list[dict[str, Any]]:
+def _iter_evidence(node: dict[str, Any], path: str, limit: int | None = MAX_SOURCE_REFS_PER_CLAIM) -> list[dict[str, Any]]:
     refs: list[dict[str, Any]] = []
     evidence_items = node.get("evidence")
     if not isinstance(evidence_items, list):
         return refs
-    for index, item in enumerate(evidence_items[:MAX_SOURCE_REFS_PER_CLAIM]):
+    for index, item in enumerate(evidence_items[:limit]):
         if not isinstance(item, dict):
             continue
         refs.append(
@@ -114,11 +115,12 @@ def _add_claim(
     statement: Any,
     node: dict[str, Any],
     role_context: str,
+    source_limit: int | None = MAX_SOURCE_REFS_PER_CLAIM,
 ) -> None:
     text = trim_text(statement, 900)
     if not text:
         return
-    sources = _iter_evidence(node, path)
+    sources = _iter_evidence(node, path, source_limit)
     statuses = sorted(
         {ref["evidence_status"] for ref in sources},
         key=lambda value: STATUS_RANK.get(value, 0),
@@ -160,16 +162,19 @@ def _format_amount(amount: Any, currency: Any) -> str:
 def collect_claim_candidates(
     profile: dict[str, Any],
     role_context: str = "",
+    *,
+    limit: int | None = MAX_CLAIM_CANDIDATES,
 ) -> list[dict[str, Any]]:
     """Turn the profile into compact, evidence-bearing claims for prompting."""
     candidate = profile.get("candidate", {})
     if not isinstance(candidate, dict):
         return []
     claims: list[dict[str, Any]] = []
+    add_claim = partial(_add_claim, source_limit=None if limit is None else MAX_SOURCE_REFS_PER_CLAIM)
 
     basic = candidate.get("basic_info", {})
     if isinstance(basic, dict):
-        _add_claim(
+        add_claim(
             claims,
             path="candidate.basic_info",
             category="employment",
@@ -185,7 +190,7 @@ def collect_claim_candidates(
             if not isinstance(item, dict):
                 continue
             refs = item.get("evidence") if isinstance(item.get("evidence"), list) else []
-            _add_claim(
+            add_claim(
                 claims,
                 path=f"candidate.basic_info.to_verify[{index}]",
                 category="verification",
@@ -202,7 +207,7 @@ def collect_claim_candidates(
         for index, item in enumerate(education_employment.get("education") or []):
             if not isinstance(item, dict):
                 continue
-            _add_claim(
+            add_claim(
                 claims,
                 path=f"candidate.education_employment.education[{index}]",
                 category="education",
@@ -217,7 +222,7 @@ def collect_claim_candidates(
         for index, item in enumerate(education_employment.get("employment") or []):
             if not isinstance(item, dict):
                 continue
-            _add_claim(
+            add_claim(
                 claims,
                 path=f"candidate.education_employment.employment[{index}]",
                 category="employment",
@@ -236,7 +241,7 @@ def collect_claim_candidates(
         for index, item in enumerate(awards_funding.get("awards") or []):
             if not isinstance(item, dict):
                 continue
-            _add_claim(
+            add_claim(
                 claims,
                 path=f"candidate.awards_funding.awards[{index}]",
                 category="award",
@@ -250,7 +255,7 @@ def collect_claim_candidates(
         for index, item in enumerate(awards_funding.get("funding") or []):
             if not isinstance(item, dict):
                 continue
-            _add_claim(
+            add_claim(
                 claims,
                 path=f"candidate.awards_funding.funding[{index}]",
                 category="funding",
@@ -277,9 +282,9 @@ def collect_claim_candidates(
             ),
             reverse=True,
         )
-        for index, item in enumerate(publication_items[:12]):
+        for item in publication_items if limit is None else publication_items[:12]:
             original_index = (publications.get("publications") or []).index(item)
-            _add_claim(
+            add_claim(
                 claims,
                 path=(
                     "candidate.publications_impact.publications"
@@ -302,7 +307,7 @@ def collect_claim_candidates(
         for index, item in enumerate(service.get("services") or []):
             if not isinstance(item, dict):
                 continue
-            _add_claim(
+            add_claim(
                 claims,
                 path=f"candidate.academic_service.services[{index}]",
                 category="service",
@@ -316,14 +321,21 @@ def collect_claim_candidates(
 
     claims.sort(key=lambda item: item["priority"], reverse=True)
     deduplicated: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: dict[str, dict[str, Any]] = {}
     for claim in claims:
         key = claim["statement"].strip().lower()
-        if not key or key in seen:
+        if not key:
             continue
-        seen.add(key)
+        if key in seen:
+            if limit is None:
+                seen[key]["sources"].extend(claim["sources"])
+                seen[key]["evidence_statuses"] = list(dict.fromkeys(
+                    seen[key]["evidence_statuses"] + claim["evidence_statuses"]
+                ))
+            continue
+        seen[key] = claim
         deduplicated.append(claim)
-        if len(deduplicated) >= MAX_CLAIM_CANDIDATES:
+        if limit is not None and len(deduplicated) >= limit:
             break
     for index, claim in enumerate(deduplicated, start=1):
         claim["claim_id"] = f"C{index}"

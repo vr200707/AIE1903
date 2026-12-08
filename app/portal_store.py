@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS companies (
     name TEXT NOT NULL,
     position TEXT NOT NULL,
     position_description TEXT NOT NULL,
-    website TEXT NOT NULL
+    website TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS company_positions (
     company_code TEXT NOT NULL REFERENCES companies(code),
@@ -47,6 +48,11 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS recruitment_guide_preferences (
     account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS candidate_personal_profiles (
+    account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    axes_json TEXT NOT NULL,
+    introduction TEXT NOT NULL CHECK(length(introduction) <= 100)
+);
 CREATE TABLE IF NOT EXISTS packages (
     id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id), filename TEXT NOT NULL,
     analysis TEXT, analysis_status TEXT NOT NULL DEFAULT 'idle', analysis_error TEXT,
@@ -66,11 +72,17 @@ CREATE TABLE IF NOT EXISTS contacts (
 CREATE TABLE IF NOT EXISTS ratings (
     contact TEXT PRIMARY KEY REFERENCES contacts(id), rating REAL NOT NULL CHECK(rating BETWEEN 0 AND 10)
 );
+CREATE TABLE IF NOT EXISTS evidence_review_focus (
+    contact TEXT PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE,
+    focuses_json TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY, contact TEXT NOT NULL REFERENCES contacts(id),
     sender TEXT NOT NULL REFERENCES accounts(id), body TEXT NOT NULL,
     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    evidence_quote TEXT, evidence_id TEXT
+    evidence_quote TEXT, evidence_id TEXT,
+    written_invitation INTEGER NOT NULL DEFAULT 0,
+    contact_invitation_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_messages_contact ON messages(contact, id);
 CREATE TABLE IF NOT EXISTS evidence (
@@ -110,6 +122,13 @@ def initialize():
                 FROM contacts c JOIN evidence e ON e.package=c.package
                 WHERE c.id=messages.contact AND c.reviewer=messages.sender AND e.label=messages.evidence_quote
             ) WHERE evidence_quote IS NOT NULL""")
+        if "written_invitation" not in message_columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN written_invitation INTEGER NOT NULL DEFAULT 0")
+        if "contact_invitation_json" not in message_columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN contact_invitation_json TEXT")
+        company_columns = {column["name"] for column in conn.execute("PRAGMA table_info(companies)")}
+        if "description" not in company_columns:
+            conn.execute("ALTER TABLE companies ADD COLUMN description TEXT NOT NULL DEFAULT ''")
         session_columns = {column["name"] for column in conn.execute("PRAGMA table_info(sessions)")}
         if "recruitment_guide_presented" not in session_columns:
             conn.execute("ALTER TABLE sessions ADD COLUMN recruitment_guide_presented INTEGER NOT NULL DEFAULT 0")
@@ -135,7 +154,7 @@ def replace_company_positions(conn, code, positions):
     )
 
 
-def create_company(conn, *, code, name, positions, website, reviewer_ids):
+def create_company(conn, *, code, name, positions, website, reviewer_ids, description=None):
     reviewers = {row["id"] for row in conn.execute(
         f"SELECT id FROM accounts WHERE role='reviewer' AND id IN ({','.join('?' for _ in reviewer_ids)})",
         reviewer_ids,
@@ -143,9 +162,9 @@ def create_company(conn, *, code, name, positions, website, reviewer_ids):
     if reviewers != set(reviewer_ids):
         raise HTTPException(422, "Choose existing Reviewer accounts as company managers.")
     inserted = conn.execute(
-        """INSERT INTO companies (code, name, position, position_description, website)
-           VALUES (?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING""",
-        (code, name, *positions[0], website),
+        """INSERT INTO companies (code, name, position, position_description, website, description)
+           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING""",
+        (code, name, *positions[0], website, description or ""),
     )
     if not inserted.rowcount:
         raise HTTPException(409, "This company code is already in use.")
@@ -171,7 +190,7 @@ def company_positions(conn, code):
 
 
 def reviewer_companies(conn, reviewer_id):
-    rows = conn.execute("""SELECT c.code, c.name, c.website, m.reviewer_id IS NOT NULL AS can_manage
+    rows = conn.execute("""SELECT c.code, c.name, c.website, c.description, m.reviewer_id IS NOT NULL AS can_manage
                            FROM companies c LEFT JOIN company_managers m
                            ON m.company_code=c.code AND m.reviewer_id=?
                            WHERE m.reviewer_id IS NOT NULL OR c.code=(SELECT company FROM accounts WHERE id=?)
@@ -201,11 +220,12 @@ def add_company_reviewer(conn, code, manager_id, reviewer_id):
         raise HTTPException(409, "This Reviewer is unavailable or already belongs to another company.")
 
 
-def update_company(conn, code, reviewer_id, *, name, positions, website):
-    updated = conn.execute("""UPDATE companies SET name=?, position=?, position_description=?, website=?
+def update_company(conn, code, reviewer_id, *, name, positions, website, description=None):
+    updated = conn.execute("""UPDATE companies SET name=?, position=?, position_description=?, website=?,
+                              description=COALESCE(?, description)
                               WHERE code=? AND EXISTS (
                                   SELECT 1 FROM company_managers WHERE company_code=companies.code AND reviewer_id=?
-                              )""", (name, *positions[0], website, code, reviewer_id))
+                              )""", (name, *positions[0], website, description, code, reviewer_id))
     if not updated.rowcount:
         raise HTTPException(403, "Only this company's managers can edit its information.")
     replace_company_positions(conn, code, positions)

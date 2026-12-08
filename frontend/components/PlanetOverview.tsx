@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { ScoreRing } from "./ScoreRing";
 import { EvidenceList } from "./EvidenceList";
@@ -354,6 +354,7 @@ export function PlanetOverview({
   getStatus: GetStatus;
   scoreLoading?: boolean;
 }) {
+  const titleId = useId();
   const [selected, setSelected] = useState<OverviewSection | null>(
     initialSelected,
   );
@@ -379,20 +380,17 @@ export function PlanetOverview({
   const initial = name ? name.slice(0, 1) : "?";
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div className="pointer-events-none fixed inset-0 z-50 flex items-start justify-center p-3 sm:px-6 sm:pb-5 sm:pt-8">
       <div
-        className="pointer-events-auto relative flex h-[min(90vh,840px)] w-[min(96vw,1180px)] flex-col overflow-hidden rounded-3xl border border-ink/12 bg-[#eaf1f6] text-ink/90 shadow-[0_40px_140px_-40px_rgba(0,0,0,0.95)]"
+        role="dialog"
+        aria-labelledby={titleId}
+        className="pointer-events-auto relative flex h-[840px] max-h-full w-full max-w-[1180px] flex-col overflow-hidden rounded-3xl border border-ink/12 bg-[#eaf1f6] text-ink/90 shadow-[0_40px_140px_-40px_rgba(0,0,0,0.95)]"
       >
         <Starfield contained />
-        <div className="relative z-10 flex h-full flex-col">
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
           {/* 顶部：标题 + 关闭 */}
-          <div className="flex items-center justify-between px-6 pt-4 sm:px-8 sm:pt-5">
-          <div className="flex items-baseline gap-3">
-            <span className="font-display text-xl font-semibold">Candidate Overview</span>
-            <span className="text-xs uppercase tracking-[0.18em] text-ink/75">
-              Candidate Overview
-            </span>
-          </div>
+          <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 sm:px-8 sm:pt-5">
+          <h2 id={titleId} className="font-display text-xl font-semibold">Candidate Overview</h2>
           <button
             onClick={onClose}
             className="grid h-9 w-9 place-items-center rounded-full border border-ink/15 bg-ink/5 text-ink/75 transition hover:bg-ink/10 hover:text-ink"
@@ -403,8 +401,8 @@ export function PlanetOverview({
           </div>
 
           {/* 顶部约 1/6：大头照 + 综合评分 */}
-          <div className="flex items-center justify-center gap-6 px-6 py-3 sm:px-8 sm:py-4">
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 px-4 py-3 sm:gap-5 sm:px-8 sm:py-4">
+          <div className="flex max-w-full items-center gap-3">
             <span className="grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-deep text-2xl font-semibold text-white">
               {initial}
             </span>
@@ -417,7 +415,7 @@ export function PlanetOverview({
               </span>
             </span>
           </div>
-          <div className="h-10 w-px bg-ink/[0.12]" />
+          <div className="hidden h-10 w-px bg-ink/[0.12] sm:block" />
           <div className="flex items-center gap-4">
             <ScoreRing score={assessment.overall} size={94} label="Score" variant="score" />
             {scoreLoading && assessment.overall == null && (
@@ -426,27 +424,27 @@ export function PlanetOverview({
               </span>
             )}
           </div>
-          <div className="h-10 w-px bg-ink/[0.12]" />
+          <div className="hidden h-10 w-px bg-ink/[0.12] sm:block" />
           <ScoreRing
             score={assessment.credibility}
             size={94}
             label="Credibility"
             variant="credibility"
           />
-          <p className="max-w-[240px] text-xs leading-relaxed text-ink/75">
+          <p className="max-w-[240px] text-center text-xs leading-relaxed text-ink/75 lg:text-left">
             Score reflects experience and output quality; credibility follows source reliability
             and evidence status, updating live as you correct labels.
           </p>
         </div>
 
         {/* 板块列表：一行一个板块 */}
-        <div className="flex-1 overflow-y-auto px-6 sm:px-8">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-8">
           <div className="space-y-2.5 pb-4">
             {interviewScore && (
               <button
                 type="button"
                 onClick={() => setSelected("interview")}
-                className={`flex w-full items-center gap-4 rounded-xl border px-4 py-3 text-left transition ${
+                className={`flex w-full flex-wrap items-center gap-2 rounded-xl border px-4 py-3 text-left transition sm:flex-nowrap sm:gap-4 ${
                   selected === "interview"
                     ? "border-accent/50 bg-accent/[0.07]"
                     : "border-ink/[0.1] bg-ink/[0.03] hover:border-accent/40 hover:bg-ink/[0.06]"
@@ -481,7 +479,7 @@ export function PlanetOverview({
                 key={m.key}
                 type="button"
                 onClick={() => setSelected(m.key)}
-                className={`flex w-full items-center gap-4 rounded-xl border px-4 py-3 text-left transition ${
+                className={`flex w-full flex-wrap items-center gap-2 rounded-xl border px-4 py-3 text-left transition sm:flex-nowrap sm:gap-4 ${
                   selected === m.key
                     ? "border-accent/50 bg-accent/[0.07]"
                     : "border-ink/[0.1] bg-ink/[0.03] hover:border-accent/40 hover:bg-ink/[0.06]"
@@ -512,7 +510,7 @@ export function PlanetOverview({
           </div>
         </div>
 
-        <div className="pb-3 text-center text-[11.5px] tracking-wide text-ink/75">
+        <div className="shrink-0 pb-3 text-center text-[11.5px] tracking-wide text-ink/75">
           Click a <b className="font-semibold text-accent">section</b> to view details
         </div>
       </div>

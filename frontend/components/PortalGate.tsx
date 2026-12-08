@@ -18,27 +18,32 @@ export function useWorkspaceAccount() {
 
 export default function PortalGate({children}: {children: ReactNode}) {
   const path=usePathname();
+  if(path==="/sign-in") return children;
+  return <VerifiedWorkspace path={path}>{children}</VerifiedWorkspace>;
+}
+
+function VerifiedWorkspace({path,children}: {path:string; children:ReactNode}) {
   const router=useRouter();
-  const [user,setUser]=useState<Person>();
+  const [verified,setVerified]=useState<{path:string;user:Person}>();
   useEffect(()=>{
-    if(path==="/sign-in") return;
     let active=true;
-    portal<Person>("/me").then(u=>{
+    portal<Person>("/me").then(user=>{
       if(!active)return;
-      setUser(u);
       const directory=path==="/faculty" || path.startsWith("/faculty/") || path.startsWith("/profiles/");
       const shared = directory || path.startsWith("/requests/");
       const manager = path==="/manager" || path.startsWith("/manager/");
-      if(u.role==="manager" && !manager && !directory) router.replace("/manager");
-      else if(u.role!=="manager" && manager) router.replace("/recruitment");
-      else if(u.role==="candidate" && !shared && path!=="/recruitment" && path!=="/seminar") router.replace("/recruitment");
+      if(user.role==="manager" && !manager && !directory) router.replace("/manager");
+      else if(user.role!=="manager" && manager) router.replace("/recruitment");
+      else if(path==="/personal-profile" && user.role!=="candidate") router.replace("/recruitment");
+      else if(user.role==="candidate" && !shared && !["/recruitment","/seminar","/personal-profile"].includes(path)) router.replace("/recruitment");
+      else setVerified({path,user});
     }).catch(()=>{if(active)router.replace("/sign-in?next="+encodeURIComponent(path+window.location.search+window.location.hash));});
     return ()=>{active=false;};
   },[path,router]);
-  if(path==="/sign-in") return children;
-  // 首次进入渲染空白占位，路径切换时复用已缓存的用户，避免每次导航闪现 loading
-  if(!user) return <div className="min-h-screen" aria-hidden="true" />;
-  return <AccountContext.Provider value={user}><div className="flex min-h-screen flex-col lg:flex-row">
+  if(verified?.path!==path) return <p className="p-8 text-ink/75" role="status">Loading workspace…</p>;
+  const user=verified.user;
+  if(path==="/career-model") return <AccountContext.Provider key={user.id} value={user}>{children}</AccountContext.Provider>;
+  return <AccountContext.Provider key={user.id} value={user}><div className="flex min-h-screen flex-col lg:flex-row">
     {/* 全局冰山背景：所有工作区页面共享，calm 静态模式；首页 / 自带全屏背景与开场动画，不重复挂载 */}
     {path!=="/" && <Starfield image={HERO_IMAGE} calm />}
     <Sidebar user={user} />

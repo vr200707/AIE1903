@@ -4,7 +4,7 @@ import {useEffect, useRef, useState} from "react";
 import {input, outline} from "@/lib/portal";
 
 export type Position = {title:string; description:string};
-export type Company = {code:string; name:string; website:string; positions:Position[]};
+export type Company = {code:string; name:string; website:string; description?:string; positions:Position[]};
 
 const emptyPosition=()=>({title:"",description:""});
 
@@ -31,6 +31,9 @@ export function CompanyFields({company,positions,onPositionsChange,busy}:{
 
   return <>
     <label className="block">Company name<input name="name" defaultValue={company?.name} autoComplete="organization" className={input} required maxLength={120}/></label>
+    <label className="block">Company description
+      <textarea name="description" defaultValue={company?.description} className={input} maxLength={4000} rows={3}/>
+    </label>
     <label className="block">Company code<input name="code" defaultValue={company?.code} readOnly={!!company} autoComplete="off" className={input}
       required maxLength={32} pattern={/[A-Za-z0-9_\-]+/.source} aria-describedby="company-code-help"/></label>
     <p id="company-code-help" className="text-sm text-ink/75">{company?"Reviewers use this code to join your company.":"Use letters, numbers, hyphens or underscores."}</p>

@@ -11,6 +11,8 @@ export type Message = {
   created: string;
   evidence_quote?: string | null;
   evidence_state?: EvidenceState | null;
+  evidence_url?: string | null;
+  evidence_image?: string | null;
 };
 
 export default function EvidenceReplyDialog({request, onClose, onReply}: {

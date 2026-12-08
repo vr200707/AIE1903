@@ -9,6 +9,7 @@ export function ScoreRing({
   size = 108,
   stroke = 8,
   label = "Overall Score",
+  showLabel = true,
   showMax = true,
   variant = "score",
 }: {
@@ -16,6 +17,7 @@ export function ScoreRing({
   size?: number;
   stroke?: number;
   label?: string;
+  showLabel?: boolean;
   showMax?: boolean;
   variant?: "score" | "credibility";
 }) {
@@ -89,12 +91,12 @@ export function ScoreRing({
             / 10
           </span>
         )}
-        <span
+        {showLabel && <span
           className="mt-0.5 uppercase tracking-[0.16em] text-ink/75"
           style={{ fontSize: Math.max(9, size * 0.095) }}
         >
           {label}
-        </span>
+        </span>}
       </div>
     </div>
   );
