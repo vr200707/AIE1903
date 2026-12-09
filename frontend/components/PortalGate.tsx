@@ -2,18 +2,26 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Sidebar from "@/components/Sidebar";
 import AccountMenu from "@/components/AccountMenu";
 import NotificationBell from "@/components/NotificationBell";
+import Messages from "@/components/recruitment/Messages";
 import Starfield, { HERO_IMAGE } from "@/components/Starfield";
 import { portal, type Person } from "@/lib/portal";
 
 const AccountContext=createContext<Person | null>(null);
+const HeaderActionsContext=createContext<HTMLDivElement | null>(null);
 
 export function useWorkspaceAccount() {
   const account=useContext(AccountContext);
   if (!account) throw new Error("Workspace account is required.");
   return account;
+}
+
+export function WorkspaceHeaderActions({children}: {children: ReactNode}) {
+  const host=useContext(HeaderActionsContext);
+  return host ? createPortal(children, host) : null;
 }
 
 export default function PortalGate({children}: {children: ReactNode}) {
@@ -25,6 +33,7 @@ export default function PortalGate({children}: {children: ReactNode}) {
 function VerifiedWorkspace({path,children}: {path:string; children:ReactNode}) {
   const router=useRouter();
   const [verified,setVerified]=useState<{path:string;user:Person}>();
+  const [headerActions,setHeaderActions]=useState<HTMLDivElement | null>(null);
   useEffect(()=>{
     let active=true;
     portal<Person>("/me").then(user=>{
@@ -49,7 +58,16 @@ function VerifiedWorkspace({path,children}: {path:string; children:ReactNode}) {
     <Sidebar user={user} />
     <div className="min-w-0 flex-1">
       <header className="relative z-20 flex items-center justify-between gap-2 border-b border-ink/10 px-4 py-2.5 lg:justify-end lg:px-6">
-        <div className="min-w-0 lg:hidden"><AccountMenu user={user} inHeader /></div><NotificationBell /></header>
-      <div key={path} className="animate-fade-in-up">{children}</div></div>
+        <div className="min-w-0 lg:hidden"><AccountMenu user={user} inHeader /></div>
+        <div className="flex shrink-0 items-center gap-2">
+          {path==="/recruitment" && <div ref={setHeaderActions} className="flex items-center gap-2 [&>button]:whitespace-nowrap max-sm:[&>button]:px-2.5"/>}
+          {path!=="/recruitment" && user.role!=="manager" && <Messages user={user} />}
+          <NotificationBell />
+        </div>
+      </header>
+      <div key={path} className="animate-fade-in-up">
+        <HeaderActionsContext.Provider value={headerActions}>{children}</HeaderActionsContext.Provider>
+      </div>
+    </div>
   </div></AccountContext.Provider>;
 }

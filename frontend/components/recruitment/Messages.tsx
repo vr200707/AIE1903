@@ -116,14 +116,14 @@ function Chat({ conversation, user, onSent, onOpenQuestions, onInvitationRespons
     }
   }
 
-  async function respond(invitation: ContactInvitation, accept: boolean) {
+  async function respond(invitation: ContactInvitation, messageId: number, accept: boolean) {
     if (responding) return;
     setResponding(invitation.contact_id);
     setError("");
     try {
       const result = await portal<{status: ContactInvitation["status"]}>(
-        `/contacts/${encodeURIComponent(invitation.contact_id)}/respond?accept=${accept}`, "POST");
-      setMessages(current => current?.map(message => message.contact_invitation?.contact_id === invitation.contact_id
+        `/contacts/${encodeURIComponent(invitation.contact_id)}/respond?accept=${accept}&message_id=${messageId}`, "POST");
+      setMessages(current => current?.map(message => message.id === messageId && message.contact_invitation
         ? {...message, contact_invitation: {...message.contact_invitation, status: result.status}} : message));
       onInvitationResponse(result.status === "accepted");
     } catch (error) {
@@ -164,8 +164,8 @@ function Chat({ conversation, user, onSent, onOpenQuestions, onInvitationRespons
             </div>
             {invitation.status === "pending" && !mine && user.role === "candidate"
               ? <div className="flex flex-wrap gap-2">
-                  <button type="button" className={pill} disabled={!!responding} onClick={()=>void respond(invitation, true)}>Accept</button>
-                  <button type="button" className={outline} disabled={!!responding} onClick={()=>void respond(invitation, false)}>Refuse</button>
+                  <button type="button" className={pill} disabled={!!responding} onClick={()=>void respond(invitation, message.id, true)}>Accept</button>
+                  <button type="button" className={outline} disabled={!!responding} onClick={()=>void respond(invitation, message.id, false)}>Refuse</button>
                 </div>
               : <p className="text-xs font-medium text-ink/70" role="status">
                   {invitation.status === "accepted" ? "Invitation accepted" : invitation.status === "declined" ? "Invitation refused" : "Awaiting response"}
@@ -202,7 +202,7 @@ function Chat({ conversation, user, onSent, onOpenQuestions, onInvitationRespons
 export default function Messages({ user, requestedConversation, onClose, onInvitationResponse }: {
   user: Person;
   requestedConversation?: string;
-  onClose: () => void;
+  onClose?: () => void;
   onInvitationResponse?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -254,7 +254,7 @@ export default function Messages({ user, requestedConversation, onClose, onInvit
 
   function close() {
     dismiss();
-    onClose();
+    onClose?.();
     trigger.current?.focus();
   }
 

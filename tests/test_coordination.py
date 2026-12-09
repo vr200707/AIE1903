@@ -71,6 +71,20 @@ class CoordinationTests(unittest.TestCase):
         response.raise_for_status()
         self.assertNotIn("app-secret", response.text)
 
+    def test_mark_all_notifications_read_is_account_scoped(self):
+        with portal_store.db() as conn:
+            for recipient in (self.cid, self.rid):
+                for subject in ("Invitation", "New message"):
+                    portal_api.notice(conn, recipient, subject, "/recruitment")
+
+        path = P + "/notifications"
+        unread = self.c.get(path).json()
+        self.assertEqual([notice["seen"] for notice in unread], [0, 0])
+        for _ in range(2):
+            self.c.post(path + "/read-all").raise_for_status()
+        self.assertEqual(self.c.get(path).json(), [{**notice, "seen": 1} for notice in unread])
+        self.assertEqual([notice["seen"] for notice in self.r.get(path).json()], [0, 0])
+
     def new_round(self, **config):
         response = self.m.post(M+"/rounds",json={"name":"Seminar","window_start":self.start,
             "window_end":self.start+14400,**config})
@@ -848,6 +862,24 @@ class CoordinationTests(unittest.TestCase):
         self.assertEqual(self.c.get(declined_history).json()[0]["contact_invitation"]["status"], "declined")
         self.assertEqual(self.c.post(declined_history, json={"text": "Hi"}).status_code, 404)
 
+        old_message, = self.c.get(declined_history).json()
+        retry = invite + "?reinvite=true"
+        response = self.c.post(retry, json={"company_code": "other", "positions": roles[1:]})
+        self.assertEqual(response.status_code, 403)
+        response = other.post(retry, json={"company_code": "other", "positions": roles[1:]})
+        response.raise_for_status()
+        self.assertEqual((response.json()["id"], response.json()["status"]), (declined, "pending"))
+        other.post(retry, json={"company_code": "other", "positions": roles[1:]}).raise_for_status()
+        old, new = self.c.get(declined_history).json()
+        self.assertEqual(old["contact_invitation"]["status"], "declined")
+        self.assertEqual(new["contact_invitation"]["status"], "pending")
+        respond = P + f"/contacts/{declined}/respond?accept=true&message_id="
+        self.assertEqual(self.c.post(respond + str(old_message["id"])).status_code, 409)
+        self.c.post(respond + str(new["id"])).raise_for_status()
+        self.assertEqual(self.c.get(P + f"/contacts/{declined}/company").json()["positions"][0]["title"], "Designer")
+        self.assertEqual([msg["contact_invitation"]["status"] for msg in self.c.get(declined_history).json()],
+                         ["declined", "accepted"])
+
     def test_review_card_sends_one_evidence_request_and_candidate_can_reply(self):
         pkg=self.c.get(P+"/packages").json()[0]["id"]
         profile={"candidate":{"publications_impact":{"publications":[
@@ -981,6 +1013,14 @@ class CoordinationTests(unittest.TestCase):
             self.assertNotIn("document",card)
         data=io.BytesIO()
         pdf=Canvas(data);pdf.drawString(72,720,"Research interests: robotics");pdf.save()
+        supplement=io.BytesIO()
+        pdf=Canvas(supplement);pdf.drawString(72,720,"Research interests: accessibility");pdf.save()
+        card=self.r.post(P+"/faculty",data={"supplement":"true"},
+                         files={"document":("additional.pdf",supplement.getvalue())}).json()
+        self.assertEqual(card["url"],"https://faculty.example.test/cv")
+        self.assertEqual((card["institution"],card["position"]),("Demo Lab","Lecturer"))
+        self.assertEqual(card["directions"],["robotics","optics","accessibility"])
+        self.assertEqual(card["summary"],"I research optical sensors")
         card=self.r.post(P+"/faculty",files={"document":("bio.pdf",data.getvalue())}).json()
         self.assertEqual((card["url"],card["directions"]),("",["robotics"]))
         failed=self.r.post(P+"/faculty",files={"document":("bio.docx",b"broken")}).json()
