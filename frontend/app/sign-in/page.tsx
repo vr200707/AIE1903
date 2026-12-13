@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import Starfield, { HERO_IMAGE } from "@/components/Starfield";
+import { Alpine } from "@/components/recruitment/Alpine";
 import SignInBear from "@/components/SignInBear";
 import {CompanyFields,readPositions,type Position} from "@/components/company/CompanyFields";
 import ReviewerPicker, {type ReviewerChoice} from "@/components/company/ReviewerPicker";
 import { Section } from "@/components/Section";
+import {RegistrationEmail} from "@/components/EmailBinding";
 import ProfileFiles from "@/components/ProfileFiles";
 import { input, outline, pill, portal, stages } from "@/lib/portal";
 import { afterSignIn } from "@/lib/coordination";
@@ -62,11 +63,12 @@ export default function SignIn() {
     finally {setBusy(false);}
   }
 
-  return <main className="relative text-ink lg:grid lg:grid-cols-2">
-    <Starfield image={HERO_IMAGE} calm />
+  return <main className="peak-login relative text-ink lg:grid lg:grid-cols-2">
+
 
     {/* 左侧：北极熊展示区。桌面端整屏 sticky 占满左半幅，移动端折叠为顶部横幅 */}
     <section className="relative flex h-44 items-center justify-center overflow-hidden border-b border-ink/10 lg:sticky lg:top-0 lg:h-screen lg:border-b-0 lg:border-r lg:border-ink/10">
+      <Alpine/>
       {/* 冰川蓝纵深渐变，与右侧表单区拉开层次 */}
       <div className="pointer-events-none absolute inset-0" style={{
         background: "linear-gradient(165deg, rgba(40,101,127,0.10) 0%, rgba(107,163,191,0.14) 45%, rgba(31,88,113,0.20) 100%)",
@@ -79,8 +81,8 @@ export default function SignIn() {
         <p className="text-sm font-semibold uppercase tracking-[0.32em] text-accent">AIE1903</p>
         <SignInBear className="h-32 w-auto drop-shadow-2xl lg:h-[min(50vh,28rem)] lg:w-auto" />
         <div className="hidden text-center lg:block">
-          <h2 className="font-display text-2xl font-medium tracking-tight text-ink">Your polar hiring companion</h2>
-          <p className="mt-2 text-sm leading-6 text-ink/70">Calm, sharp and always watching — sign in to continue your recruitment journey.</p>
+          <h2 className="font-display text-2xl font-medium tracking-tight text-ink">Find your next opportunity</h2>
+          <p className="mt-2 text-sm leading-6 text-ink/70">Explore matches, plan interviews and follow each application.</p>
         </div>
       </div>
     </section>
@@ -119,7 +121,7 @@ export default function SignIn() {
         {!register && "description" in activeRole && <p className="text-sm text-ink/75">{activeRole.description}</p>}
         {register && <input type="hidden" name="role" value={mode} />}
         {register && <label className="block">Full name<input name="name" autoComplete="name" className={input} required /></label>}
-        <label className="block">Email<input name="email" type="email" autoComplete="email" className={input} required /></label>
+        {register?<RegistrationEmail/>:<label className="block">Email<input name="email" type="email" autoComplete="email" className={input} required /></label>}
         <label className="block">Password<input name="password" type="password" autoComplete={register?"new-password":"current-password"} minLength={register?10:undefined} className={input} required /></label>
         {register && mode==="reviewer" && <>
           <label className="block">Company code (optional)<input name="company" className={input} /></label>

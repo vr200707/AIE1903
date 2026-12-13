@@ -26,14 +26,14 @@ const stepsByRole = {
     ["Send a contact invitation", "Invite the candidate for a specific résumé. Track the invitation under Recruitment progress. After acceptance, use Messages for your private conversation."],
     ["Review the profile", "Open the profile from Market at any time. Candidate explanations appear beside the original analysis."],
     ["Confirm written questions", "After contact is accepted, open Interview to finalize the questions and review the candidate’s answers."],
-    ["Send an in-person interview invitation", "Choose a date, time and location. The candidate confirms the appointment."],
+    ["Offer interview times", "Choose up to five times and paste a meeting link or enter a room. The candidate confirms one slot."],
   ],
   candidate: [
     ["Add résumés", "Manage several résumés under one account and keep your personal details up to date."],
     ["Respond to an invitation", "Open Recruitment progress to review the sender and résumé. After accepting, use Messages to start the conversation."],
     ["Explain your profile", "Open a profile under My résumés. Use Explain to publish a clarification with an optional link or attachment."],
     ["Submit written answers", "When your reviewer publishes questions, open Interview to answer and submit them."],
-    ["Confirm the in-person interview", "Check the time and location proposed by your reviewer, then accept the invitation."],
+    ["Choose an interview time", "Confirm one open slot, then add the appointment to your calendar. Online meetings have a join button."],
   ],
 };
 
@@ -48,7 +48,7 @@ export default function RecruitmentGuide({role}: {role: "candidate" | "reviewer"
   const savedPreference=useRef(false);
   const presentation=useRef<Promise<GuidePreference>|null>(null);
   const step = steps[stepIndex];
-  const example = (role==="reviewer"?reviewerExamples:candidateExamples)[stepIndex];
+  const example = stepIndex===0||stepIndex===4?null:(role==="reviewer"?reviewerExamples:candidateExamples)[stepIndex];
   const isLastStep = stepIndex === steps.length - 1;
   const stepContent = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);

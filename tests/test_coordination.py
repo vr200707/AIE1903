@@ -65,6 +65,20 @@ class CoordinationTests(unittest.TestCase):
         response.raise_for_status()
         return client, response.json()["id"]
 
+    def test_resume_reader_scope(self):
+        package = self.c.get(P+"/workspace").json()["packages"][0]["id"]
+        url = f"{P}/packages/{package}/pages/"
+        other, _ = self.register("candidate", "OtherReader")
+        with patch.object(portal_api,"resume_cover",return_value=b"preview") as render:
+            self.assertEqual(other.get(url+"1").status_code, 404)
+            self.assertEqual(self.c.get(url+"2").status_code, 404)
+            render.assert_not_called()
+            for client in (self.c,self.r):
+                page = client.get(url+"1")
+                self.assertEqual(page.headers["X-Page-Count"],"1")
+                self.assertEqual(page.content,b"preview")
+                self.assertIn("no-store",page.headers["Cache-Control"])
+
     def configure(self):
         response = self.m.put(M+"/email",json={"smtp_host":"smtp.example.test","smtp_port":587,
                               "username":"manager@example.test","password":"app-secret","tls":True})
@@ -231,6 +245,23 @@ class CoordinationTests(unittest.TestCase):
             self.assertTrue(portal_worker.send_one())
             self.assertFalse(portal_worker.send_one())
             self.assertEqual(len(self.m.get(M+"/outbox").json()),4+2*version)
+
+    def test_optional_enrichment(self):
+        pkg = self.c.get(P+"/packages").json()[0]["id"]
+        contact = self.r.post(f"{P}/packages/{pkg}/invite").json()["id"]
+        body = {"contact_id":contact,"title":"Project demo","enrichment":True}
+        self.assertEqual(self.c.post("/api/seminars",json=body).status_code,409)
+        self.c.post(f"{P}/contacts/{contact}/respond?accept=true").raise_for_status()
+        for sender, recipient, answer in [(self.c,self.r,"false"),(self.r,self.c,"true")]:
+            result = sender.post("/api/seminars",json=body).json()
+            root = "/api/seminars/"+result["id"]
+            self.assertFalse(result["accepted"])
+            self.assertEqual(recipient.post("/api/seminars",json=body).json()["id"],result["id"])
+            self.assertEqual(self.r.get(root+"/info").status_code,409)
+            self.assertEqual(sender.post(root+"/respond?accept=true").status_code,403)
+            recipient.post(root+"/respond?accept="+answer).raise_for_status()
+            self.assertEqual(recipient.post(root+"/respond?accept=true").status_code,409)
+        self.assertTrue(self.c.get(root+"/info").json()["accepted"])
 
     def test_reviewer_owned_offline_session(self):
         pkg=self.c.get(P+"/packages").json()[0]["id"]
@@ -786,6 +817,19 @@ class CoordinationTests(unittest.TestCase):
         self.assertEqual(suggestion["claim"],evidence_item["claim"])
         self.assertTrue(suggestion["question"].endswith("?"))
         self.assertEqual(self.r.post(root+"/recruitment/interview",json={**invite,"time":"2000-01-01T01:00+08:00"}).status_code,422)
+        suggested = self.r.get(root+"/recruitment").json()["suggestions"]
+        availability = root+"/recruitment/availability"
+        free = self.c.get(availability, params={"day":suggested[0][:10]}).json()
+        self.assertIn(suggested[0], free)
+        self.assertEqual(self.r.put(availability,json={"slots":free[:2]}).status_code,403)
+        self.c.put(availability,json={"slots":free[:2]}).raise_for_status()
+        self.assertEqual(len(self.r.get(root+"/recruitment").json()["preferred"]),2)
+        self.assertEqual(self.c.put(availability,json={"slots":free[:6]}).status_code,422)
+        self.assertEqual(len(suggested), 6)
+        self.assertTrue(all(datetime.fromisoformat(t).weekday()<5 for t in suggested))
+        self.assertEqual(self.c.get(root+"/recruitment").json()["suggestions"], [])
+        for bad in [[future], ["2000-01-01T09:00:00+08:00"], ["2037-03-21T09:00:00"], suggested]:
+            self.assertEqual(self.r.post(root+"/recruitment/interview", json={**invite,"alternatives":bad}).status_code,422)
         for location in ("Room 1","Room 2","Room 2"):
             self.r.post(root+"/recruitment/interview",json={**invite,"location":location}).raise_for_status()
         self.assertTrue(self.c.get(root+"/recruitment").json()["interview_at"].endswith("+00:00"))
@@ -801,6 +845,26 @@ class CoordinationTests(unittest.TestCase):
         notices=self.c.get(P+"/notifications").json()
         self.assertEqual(sum(n["path"].endswith("#interview") for n in notices),4)
         self.assertEqual(sum(n["subject"]=="Interview confirmed" for n in self.r.get(P+"/notifications").json()),1)
+        new_time = (datetime.now(timezone.utc) + timedelta(days=4)).isoformat()
+        self.r.post(root + "/recruitment/interview?replace_confirmed=true",
+                    json={"time": new_time, "location": "Room 3", "alternatives": [
+                        (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()]}).raise_for_status()
+        pending = self.c.get(root + "/recruitment").json()
+        self.assertEqual(pending["alternatives"], [new_time])
+        self.assertFalse(pending["booked"])
+        self.assertEqual(pending["stage"], "scheduling")
+        self.assertTrue(pending["interview_history"][-1]["booked"])
+        self.assertEqual(pending["interview_history"][-1]["location"], "Room 1")
+        self.assertEqual(self.c.post(root + "/recruitment/confirm", params={"expected_time": future}).status_code, 409)
+        self.c.post(root + "/recruitment/confirm", params={"expected_time": new_time}).raise_for_status()
+        self.assertTrue(self.r.get(root + "/recruitment").json()["booked"])
+        self.assertEqual(self.r.get(root+"/recruitment").json()["interview_at"], new_time)
+        for _ in range(2):
+            portal_worker.remind_interviews(datetime.fromisoformat(new_time)-timedelta(minutes=14))
+        for client in (self.r,self.c):
+            events = client.get(P+"/notifications").json()
+            self.assertEqual(sum(n["subject"]=="Interview starting soon" for n in events), 1)
+        self.assertEqual(self.c.post(root+"/recruitment/confirm",params={"expected_time":pending["interview_at"]}).status_code,409)
         self.r.post(root+"/messages",json={"text":"Hello"}).raise_for_status()
         msg=self.c.get(history).json()[-1]
         self.assertIsNone(msg["written_contact"])
@@ -811,6 +875,23 @@ class CoordinationTests(unittest.TestCase):
         self.c.post(history+f"/read?through={msg['id']}").raise_for_status()
         self.assertEqual(self.c.get(conversations).json()[0]["unread"],0)
         self.assertEqual(self.c.get(P+"/notifications").json()[0]["path"],"/recruitment?conversation="+self.rid)
+
+        from app import tencent_meeting as tm
+        auto = root+"/recruitment/interview?replace_confirmed=true"
+        with patch.object(tm, "enabled", return_value=False):
+            self.assertEqual(self.r.post(auto,json={**invite,"location":tm.AUTO}).status_code,409)
+        with patch.object(tm, "enabled", return_value=True), patch.object(tm,"create",return_value="https://meeting.tencent.com/test") as reserve:
+            self.r.post(auto,json={**invite,"location":tm.AUTO}).raise_for_status()
+            for _ in range(2):
+                self.c.post(root+"/recruitment/confirm").raise_for_status()
+            reserve.assert_called_once()
+            self.assertEqual(self.r.get(root+"/recruitment").json()["location"],reserve.return_value)
+            reserve.side_effect=TimeoutError()
+            self.r.post(auto,json={**invite,"location":tm.AUTO}).raise_for_status()
+            self.c.post(root+"/recruitment/confirm").raise_for_status()
+            self.assertEqual(self.c.get(root+"/recruitment").json()["location"],tm.FAILED)
+            self.r.put(root+"/recruitment/link",json={"text":"https://meeting.tencent.com/backup"}).raise_for_status()
+            self.assertTrue(self.c.get(root+"/recruitment").json()["booked"])
 
     def test_role_invitation_is_visible_in_chat_before_acceptance(self):
         package = self.c.get(P + "/packages").json()[0]["id"]
@@ -1038,7 +1119,7 @@ class CoordinationTests(unittest.TestCase):
         def page(fmt,text):
             image=Image.new("RGB",(1200,200),"white")
             try:
-                font=ImageFont.truetype("arial.ttf",40)
+                font=ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf" if Path("/System/Library/Fonts/Supplemental/Arial.ttf").exists() else "arial.ttf",40)
             except OSError:
                 font=ImageFont.truetype("DejaVuSans.ttf",40)
             ImageDraw.Draw(image).text((35,55),text,fill="black",font=font)

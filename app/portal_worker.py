@@ -1,10 +1,11 @@
 """Independent, restartable queues. SQLite releases each worker election on process exit."""
 import logging
+from datetime import datetime, timedelta, timezone
 import sqlite3
 import threading
 from contextlib import contextmanager
 
-from app import auto_coordination, coordination, manager_mail, portal_api, portal_store
+from app import portal_mail, meeting_review, auto_coordination, coordination, manager_mail, portal_api, portal_store
 from app.portal_store import db
 
 log = logging.getLogger(__name__)
@@ -28,7 +29,27 @@ def analyze_one():
     return True
 
 
+def remind_interviews(now):
+    # Use the appointment as the deduplication key, including after restarts.
+    with db() as conn:
+        rows = conn.execute('''SELECT c.id, c.reviewer, c.interview_at, p.owner,
+                                 a.name AS candidate_name, r.name AS reviewer_name
+                              FROM contacts c JOIN packages p ON p.id=c.package
+                              JOIN accounts a ON a.id=p.owner JOIN accounts r ON r.id=c.reviewer
+                              WHERE c.booked=1 AND c.status='accepted' AND c.interview_at IS NOT NULL''')
+        for row in rows:
+            when = portal_api.stored_interview_time(row["interview_at"])
+            if not timedelta(0) < when - now <= timedelta(minutes=15):
+                continue
+            label = when.astimezone(timezone(timedelta(hours=8))).strftime("%H:%M UTC+8")
+            for recipient, other in ((row["reviewer"], row["candidate_name"]), (row["owner"], row["reviewer_name"])):
+                portal_api.notice(conn, recipient, "Interview starting soon",
+                                  "/recruitment?contact=" + row["id"] + "#interview",
+                                  f"interview-reminder:{row['id']}:{when.isoformat()}", f"{other} · {label}")
+
+
 def interviews():
+    remind_interviews(datetime.now(timezone.utc))
     with db() as conn:
         rows=conn.execute("""SELECT c.id,c.reviewer FROM contacts c JOIN packages p ON p.id=c.package
                           WHERE c.status='accepted' AND c.case_id IS NULL AND p.analysis_status IN ('ready','failed')""").fetchall()
@@ -82,7 +103,7 @@ def _run(stop, name, tick, recover):
 @contextmanager
 def workers():
     stop=threading.Event()
-    jobs=[("profiles",analyze_one,recover_profiles),("interviews",interviews,None),
+    jobs=[("recruitment-mail",portal_mail.tick,portal_mail.recover),("debrief",meeting_review.tick,None),("profiles",analyze_one,recover_profiles),("interviews",interviews,None),
           ("matching",auto_coordination.match_one,None),("coordination",auto_coordination.advance,None),
           ("outbox",send_one,None)]
     threads=[threading.Thread(target=_run,args=(stop,*job),daemon=True,name=job[0]) for job in jobs]

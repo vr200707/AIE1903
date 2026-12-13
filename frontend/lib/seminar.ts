@@ -19,7 +19,7 @@ export type Seminar = {candidate_name?: string; reviewer_name?: string; id: stri
   transcript: {segment_id: string; start_ms: number; end_ms: number; text: string; uncertain?: boolean}[]};
 export type Summary = Pick<Seminar, "id" | "profile_id" | "title" | "status" | "updated_at"> & Partial<Pick<Seminar,"stage" | "progress" | "outline_job">>;
 export type SessionInfo = Pick<Seminar,"id"|"title"|"candidate_name"|"reviewer_name"|"stage"|"status"|"recordings_submitted"|"progress"> & {
-  operator:"manager"|"reviewer"; can_operate:boolean; revision:number; scheduled_at?:string};
+  accepted?:boolean; operator:"manager"|"reviewer"; can_operate:boolean; revision:number; scheduled_at?:string};
 export function sessionLabel(s:SessionInfo){
   if(s.revision)return `Published report, v${s.revision}`;
   if(!s.recordings_submitted)return `Awaiting ${s.operator} recordings`;

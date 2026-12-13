@@ -1,10 +1,17 @@
 "use client";
 
+import {pollVisible} from "@/lib/visible-poll";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useWorkspaceAccount, WorkspaceHeaderActions } from "@/components/PortalGate";
 import { Section } from "@/components/Section";
 import Link from "next/link";
-import { Star } from "lucide-react";
+import Debrief,{type Review} from "@/components/recruitment/Debrief";
+import WrittenRound from "@/components/recruitment/WrittenRound";
+import CandidateBoard from "@/components/recruitment/CandidateBoard";
+import Planner from "@/components/recruitment/Planner";
+import { Alpine, Dossier } from "@/components/recruitment/Alpine";
+import { recruitmentProgress } from "@/lib/recruitment-progress";
+import { Star, MountainSnow, Files, Route, UserRound } from "lucide-react";
 import {useRouter,useSearchParams} from "next/navigation";
 import { seminarRequest } from "@/lib/seminar";
 import ReviewerDetails from "@/components/recruitment/ReviewerDetails";
@@ -15,23 +22,37 @@ import ProfileFiles from "@/components/ProfileFiles";
 import RecruitmentGuide from "@/components/recruitment/RecruitmentGuide";
 import EvidenceReview from "@/components/recruitment/EvidenceReview";
 import InterviewFollowUps from "@/components/recruitment/InterviewFollowUps";
+import RecruitmentMarket from "@/components/recruitment/RecruitmentMarket";
+import ProgressTimeline from "@/components/recruitment/ProgressTimeline";
 import AvatarPreview from "../career-model/AvatarPreview";
 import { card, input, outline, pill, portal, stages, type Person } from "@/lib/portal";
 
 type Package={id:string;filename:string;name:string;school:string;degree:string;stage:string;favorite:boolean;contact_status?:string;analysis_status:string};
-type ContactSeminar = {id:string; contact_id:string; title:string; accepted:boolean; recordings_submitted:boolean};
-type Contact={id:string;package:string;filename:string;candidate_name:string;reviewer:string;reviewer_name:string;reviewer_email:string;company:string|null;status:string;progress:string;case_id?:string};
+import Enrichment,{type Seminar as ContactSeminar} from "@/components/recruitment/Enrichment";
+type Contact={interview_at?:string;location?:string;booked?:boolean;id:string;package:string;filename:string;candidate_name:string;reviewer:string;reviewer_name:string;reviewer_email:string;company:string|null;status:string;progress:string;case_id?:string;position_id?:string;position_title?:string;position_company?:string;initiated_by?:"candidate"|"reviewer"};
 type Evidence={id:string;label:string;state:string;url?:string;image?:string};
 type Question={question_id:string;text:string};
 type Profile={status:string;error?:string;result?:{mode:string;score?:number;profile:{candidate:{overall_evaluation?:{summary?:string};basic_info?:{position?:string;institution?:string}}}};rating?:number;
   colleagues:{name:string;status:string;activity:string;progress?:string}[]};
-type Flow={stage:string;questions?:Question[];submitted?:boolean;interview_at?:string;location?:string;booked:boolean;report?:{summary:string;answers:Record<string,string>;comments:Record<string,string>}};
-type Tab="packages"|"contacts"|"details";
+type InterviewProposal={interview_at:string;location?:string;booked:boolean};
+type Flow={review?:Review;stage:string;questions?:Question[];submitted?:boolean;interview_at?:string;location?:string;booked:boolean;interview_history:InterviewProposal[];report?:{summary:string;answers:Record<string,string>;comments:Record<string,string>}};
+type Tab="market"|"packages"|"contacts"|"details";
 const titleFor = (s: string) => s.replaceAll("_"," ");
 const localDate=(value:string)=>new Date(value).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kuala_Lumpur"});
 
+function taskOrder(c:Contact,stage:number,now:number) {
+  if(stage===3&&c.interview_at){
+    const minutes=(Date.parse(c.interview_at)-now)/60000;
+    return minutes>=-45&&minutes<=60?-1:minutes<0?3:minutes;
+  }
+  return stage===2?0:stage===0?1:2;
+}
+
 function progressLabel(progress: string, reviewer: boolean) {
   const labels: Record<string, string> = {
+    application_pending: reviewer ? "Application received" : "Awaiting application response",
+    application_declined: "Application declined",
+    interview_expired: "New interview time needed",
     invitation_pending: reviewer ? "Awaiting invitation response" : "Contact invitation received",
     invitation_declined: "Invitation declined",
     preparing_questions: "Preparing interview questions",
@@ -61,10 +82,14 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
   const account=useWorkspaceAccount();
   const router=useRouter();
   const [user,setUser]=useState(account);
+  const [tick,setTick]=useState(0);
   const [items,setItems]=useState<Package[]>([]);
-  const [seminars,setSeminars]=useState<ContactSeminar[]>([]);
+  const [sessions,setSeminars]=useState<ContactSeminar[]>([]);
+  const seminars=sessions.filter(s=>!s.enrichment);
   const [contacts,setContacts]=useState<Contact[]>([]);
-  const [tab,setTab]=useState<Tab>(contactId || progress ? "contacts" : "packages");
+  const [tab,setTab]=useState<Tab>(contactId || progress ? "contacts" : "market");
+  const [search,setSearch]=useState("");
+  const [file,setFile]=useState("");
   const [favorites,setFavorites]=useState(false);
   const [animatedStar,setAnimatedStar]=useState<string>();
   const [invitation,setInvitation]=useState<{id:string; name:string; reinvite?:boolean}>();
@@ -72,17 +97,33 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
   const [evidence,setEvidence]=useState<Evidence[]>([]);
   const [profile,setProfile]=useState<Profile>();
   const [flow,setFlow]=useState<Flow>();
-  const [answers,setAnswers]=useState<Record<string,string>>({});
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [rating,setRating]=useState("");
   const reviewer=user?.role==="reviewer";
   const activeContacts=contacts.filter(c=>c.status!=="declined");
-  const declinedContacts=contacts.filter(c=>c.status==="declined");
   const contact=contacts.find(c=>c.id===selected);
   const detail=Boolean(contactId && reviewer);
+  const filtered=items.filter(p=>(!reviewer||!favorites||p.favorite)&&[p.name,p.school,p.filename,p.degree].join(" ").toLowerCase().includes(search.toLowerCase()));
+  const index=Math.max(0,filtered.findIndex(p=>p.id===file));
+  const sheet=filtered[index];
+  const move=(step:number)=>setFile(filtered[(index+step+filtered.length)%filtered.length].id);
+  const tasks=activeContacts.flatMap(c=>{
+    const step=recruitmentProgress(c.progress,reviewer,seminars.filter(s=>s.contact_id===c.id));
+    const start=c.interview_at?Date.parse(c.interview_at):0;
+    if(step.current===3&&start+45*60000<tick&&!reviewer)return [];
+    return step.action&&step.current!==5?[{contact:c,step}]:[];
+  }).sort((a,b)=>taskOrder(a.contact,a.step.current,tick)-taskOrder(b.contact,b.step.current,tick));
+  const priority=tasks[0]?.contact;
   const activePackage=tab==="contacts"?contact?.package:undefined;
   const accepted=contact?.status==="accepted";
+  const branch=accepted&&contact?<Enrichment key={contact.id} contact={contact.id} reviewer={reviewer}
+    session={sessions.find(s=>s.enrichment&&s.contact_id===contact.id)}
+    update={value=>setSeminars(old=>[value,...old.filter(s=>s.id!==value.id)])}/>:null;
+  const applying=contact?.initiated_by==="candidate";
+  const canRespond=contact?.status==="pending"&&reviewer===applying;
+  const linkedSeminars=seminars.filter(entry=>entry.contact_id===contact?.id);
+  const canReschedule=Boolean(flow?.booked && !linkedSeminars.some(entry=>entry.recordings_submitted || entry.revision>0));
   const root="/contacts/"+selected;
   const refresh=useCallback(async()=>{
     const data=await portal<{user:Person; packages:Package[]; contacts:Contact[]}>("/workspace");
@@ -90,40 +131,41 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
       window.location.reload();
       return;
     }
-    setUser(data.user);setItems(data.packages);setContacts(data.contacts);
+    setTick(Date.now());setUser(data.user);setItems(data.packages);setContacts(data.contacts);
   },[account.id,account.role]);
-  useEffect(()=>{
-    void Promise.resolve().then(refresh).catch(e=>setError(e.message));
-  },[refresh]);
+
   useEffect(()=>{
     let alive=true;
     const load = () => {
-      if(accepted && reviewer && tab==="contacts") {
+      if(tab==="contacts"||tab==="market") {
         seminarRequest<ContactSeminar[]>().then(data=>{if(alive)setSeminars(data);}).catch(()=>{});
       }
       if(activePackage&&(!reviewer||accepted))portal<Evidence[]>("/packages/"+activePackage+"/evidence").then(data=>{if(alive)setEvidence(data);}).catch(()=>{});
       if(accepted&&reviewer&&tab==="contacts")portal<Profile>(root+"/profile").then(data=>{if(alive)setProfile(data);}).catch(()=>{});
     };
-    load();
-    const timer = setInterval(load, 3500);
-    return ()=>{alive=false;clearInterval(timer);};
+    const stop=pollVisible(load,3500);
+    return ()=>{alive=false;stop();};
   },[activePackage,accepted,reviewer,root,tab]);
   const caseId=contact?.case_id;
   const hasFlow=Boolean(flow);
   useEffect(()=>{
     const section=window.location.hash.slice(1);
-    if(hasFlow&&["interview","evidence-review"].includes(section))document.getElementById(section)?.scrollIntoView();
-  },[hasFlow,contactId]);
+    if(section==="enrichment"&&accepted)document.getElementById(section)?.scrollIntoView();
+    if(hasFlow&&["interview","meeting","evidence-review","debrief"].includes(section)){
+      const target=section==="interview"&&flow?.interview_at?"meeting":section;
+      document.getElementById(target)?.scrollIntoView();
+    }
+  },[hasFlow,contactId,accepted,flow?.interview_at]);
   useEffect(()=>{
     if(!caseId||tab!=="contacts")return;
     let alive=true;
     const load=()=>portal<Flow>(root+"/recruitment").then(data=>{if(alive)setFlow(data);}).catch(()=>{});
-    load(); const timer=setInterval(load,2500);
-    return ()=>{alive=false;clearInterval(timer);};
+    const stop=pollVisible(load,2500);
+    return ()=>{alive=false;stop();};
   },[caseId,root,tab]);
   useEffect(()=>{
-    const timer=setInterval(()=>{refresh().catch(()=>{});},5000);
-    return ()=>clearInterval(timer);
+    let initial=true;
+    return pollVisible(()=>{void refresh().catch(e=>{if(initial)setError(e.message)}).finally(()=>{initial=false})},5000);
   },[refresh]);
   async function act(task:()=>Promise<void>) {
     setBusy(true);setError("");
@@ -147,29 +189,50 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
     });
   }
   function formData(e:FormEvent<HTMLFormElement>) {e.preventDefault();return new FormData(e.currentTarget);}
-  function choose(id:string){if(id===selected)return;setSelected(id);setProfile(undefined);setFlow(undefined);setEvidence([]);setAnswers({});setRating("");}
-  return <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-8 text-ink md:px-10">
+  function choose(id:string){if(id===selected)return;setSelected(id);setProfile(undefined);setFlow(undefined);setEvidence([]);setRating("");}
+  return <main className="peak-main mx-auto w-full max-w-7xl space-y-5 px-5 py-8 text-ink md:px-10">
     {detail && <Link className={outline+" inline-flex text-accent"} href="/recruitment?tab=progress">← Back to candidate progress</Link>}
     {user.role!=="manager"&&<WorkspaceHeaderActions>
       <RecruitmentGuide key={user.id} role={user.role}/>
       <Messages user={user} requestedConversation={peer} onClose={()=>{if(peer)router.replace("/recruitment");}} onInvitationResponse={()=>void refresh().catch(()=>{})}/>
     </WorkspaceHeaderActions>}
-    <header>
+    <header className="peak-title">
       {!detail && <p className="text-sm text-accent">{reviewer?"Reviewer workspace":"Candidate workspace"}{user?", "+user.name:""}</p>}
-      <h1 className="mt-1 text-4xl font-semibold sm:text-5xl">{detail ? contact?.candidate_name || "Candidate profile" : "Recruitment"}</h1>
+      <h1 className="mt-1 text-4xl font-semibold sm:text-5xl">{detail ? contact?.candidate_name || "Candidate profile" : tab==="market"?(reviewer?"Talent market":"Job market"):tab==="contacts"?"Recruitment progress":tab==="packages"?(reviewer?"Résumé library":"My résumés"):"My details"}</h1>
+      {detail&&contact?.position_title&&<p className="mt-2 text-accent">{contact.position_title} · {contact.position_company}</p>}
+      {!detail&&priority&&tab==="market"&&<Link className="priority-link" href={"/recruitment?contact="+priority.id}>
+        <Route size={16}/>{reviewer?priority.candidate_name:priority.reviewer_name} · {progressLabel(priority.progress,reviewer)}</Link>}
     </header>
     {!detail && <nav aria-label="Workspace" className="flex flex-wrap gap-2">
-      <button className={tab==="packages"?pill:outline} onClick={()=>setTab("packages")}>{reviewer?"Market":"My résumés"}</button>
-      <button className={tab==="contacts"?pill:outline} onClick={()=>setTab("contacts")}>Recruitment progress {contacts.filter(c=>c.status==="pending").length||""}</button>
-      {!reviewer&&<button className={tab==="details"?pill:outline} onClick={()=>setTab("details")}>My details</button>}
+      {user.role!=="manager"&&<button className={tab==="market"?pill:outline} aria-pressed={tab==="market"} onClick={()=>setTab("market")}><MountainSnow size={17}/>Market</button>}
+      <button className={tab==="packages"?pill:outline} aria-pressed={tab==="packages"} onClick={()=>setTab("packages")}><Files size={16}/>{reviewer?"Browse résumés":"My résumés"}</button>
+      <button className={tab==="contacts"?pill:outline} aria-pressed={tab==="contacts"} onClick={()=>{if(reviewer){router.push("/recruitment?tab=progress");setTab("contacts");return;}setTab("contacts");if(!reviewer&&!selected)choose((priority??activeContacts[0]??contacts[0])?.id||"")}}><Route size={16}/>Recruitment progress {contacts.filter(c=>c.status==="pending").length||""}</button>
+      {!reviewer&&<button className={tab==="details"?pill:outline} aria-pressed={tab==="details"} onClick={()=>setTab("details")}><UserRound size={16}/>My details</button>}
     </nav>}
-    {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-900">{error}</p>}
+    {error&&<p role="alert" className="sticky top-16 z-30 rounded-lg bg-rose-50 p-3 text-rose-900">{error}</p>}
+    {tab==="market"&&user.role!=="manager"&&<RecruitmentMarket reviewer={reviewer} resumes={items} onRequest={refresh}/>}
     {tab==="packages"&&<>
-      <Section title={reviewer?"Candidate market":"My résumés"} collapsible={false}>
-        {reviewer&&<label className="mb-4 flex items-center gap-2"><input type="checkbox" checked={favorites} onChange={e=>setFavorites(e.target.checked)}/> Show starred résumés</label>}
+      <div className="peak-tools">
+        <input className={input+" max-w-md"} placeholder="Search name, school or file" aria-label="Search résumés" type="search" value={search} onChange={e=>setSearch(e.target.value)}/>
+        {reviewer&&<label className="flex items-center gap-2"><input type="checkbox" checked={favorites} onChange={e=>setFavorites(e.target.checked)}/> Starred only</label>}
+      </div>
+      {sheet&&<section className="peak-stage">
+        <Alpine/><div className="peak-copy"><h2>{sheet.name||sheet.filename}</h2>
+          <p className="peak-sub">{reviewer?sheet.school:sheet.filename}</p>
+          <p>{[sheet.degree,sheet.stage].filter(Boolean).join(" · ")}</p>
+          <div className="flex gap-2 flex-wrap">
+            <Link className={pill} href={"/profiles/"+sheet.id}>Open profile</Link>
+            <a className={outline} href={"/api/portal/packages/"+sheet.id+"/pdf"} target="_blank" rel="noreferrer">Read résumé</a>
+            {reviewer&&<button className={outline} disabled={busy} aria-label="Star résumé" aria-pressed={sheet.favorite} onClick={()=>toggleStar(sheet)}><Star size={18} fill={sheet.favorite?"#ffb241":"none"}/></button>}
+          </div>
+        </div>
+        <Dossier name={sheet.name} id={sheet.id} previous={filtered.length>1?()=>move(-1):undefined} next={filtered.length>1?()=>move(1):undefined} counter={(index+1)+" / "+filtered.length}/>
+      </section>}
+      <Section title={filtered.length+" résumés"} collapsible={false}>
+        {!filtered.length&&!!items.length&&<p>No results. Try another name or clear the filters.</p>}
         <div className="grid gap-3 md:grid-cols-2">
-          {items.filter(p=>!reviewer||!favorites||p.favorite).map(p=><article key={p.id} className={card}>
-            <h3 className="font-semibold">{reviewer?p.name:p.filename}</h3><p className="text-sm text-ink/75">{reviewer?[p.school,p.degree,p.stage].filter(Boolean).join(", "):p.stage}</p>
+          {filtered.map(p=><article key={p.id} className={card}>
+            <button className="font-semibold text-accent" onClick={()=>{setFile(p.id);document.querySelector(".peak-stage")?.scrollIntoView({block:"center"})}}>{reviewer?p.name:p.filename}</button><p className="text-sm text-ink/75">{reviewer?[p.school,p.degree,p.stage].filter(Boolean).join(", "):p.stage}</p>
             <div className="flex flex-wrap gap-2">
               <a className={outline} href={"/api/portal/packages/"+p.id+"/pdf"} target="_blank" rel="noreferrer">View résumé</a>
               <Link className={outline} href={`/profiles/${p.id}`}>Open profile, {p.analysis_status==="ready"?"Ready":p.analysis_status==="failed"?"Failed":"Generating"}</Link>
@@ -199,37 +262,26 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
       <label className="block">Current stage<select className={input} name="stage" defaultValue={user.stage}>{stages.map(s=><option key={s}>{s}</option>)}</select></label>
       <button className={pill} disabled={busy}>Save details</button></form></Section>}
     {tab==="contacts"&&<>
-      {!detail && <Section title={reviewer?"Candidate progress":"Application progress"} collapsible={false}><div className={reviewer?"space-y-4":"space-y-2"}>
-        {!contacts.length&&<p>No invitations yet.</p>}
-        {reviewer ? [
-          {title:"Accepted and pending", entries:activeContacts, declined:false},
-          {title:"Declined", entries:declinedContacts, declined:true},
-        ].filter(group=>group.entries.length).map(({title,entries,declined})=>
-          <section key={title} aria-label={title} className="space-y-3">
-            <h3 className={declined?"font-semibold text-rose-800":"font-semibold"}>{title}</h3>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {entries.map(c=><article key={c.id} className={`flex flex-col gap-3 rounded-xl border p-4 transition ${declined
-                ? "border-rose-200 bg-rose-50/75 hover:border-rose-400"
-                : "border-ink/15 bg-white/45 hover:border-accent/60"}`}>
-                <Link href={`/recruitment?contact=${encodeURIComponent(c.id)}`}
-                  className="flex flex-1 flex-col gap-3 rounded-lg focus-visible:outline-accent">
-                  <h4 className="text-xl font-semibold text-ink">{c.candidate_name}</h4>
-                  <div className="grid h-52 place-items-center rounded-lg bg-ink/5 p-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/api/portal/packages/${c.package}/cover`} alt={`First page of ${c.candidate_name}’s résumé`}
-                      loading="lazy" className="h-full min-h-0 max-w-full object-contain"/>
-                  </div>
-                  <span className={declined?"text-sm text-rose-800":"text-sm text-accent"}>{progressLabel(c.progress,true)} →</span>
-                </Link>
-                {declined&&<button type="button" className={outline+" self-start border-rose-300 text-rose-800 hover:bg-rose-100"}
-                  onClick={()=>setInvitation({id:c.package,name:c.candidate_name,reinvite:true})}>Invite again</button>}
-              </article>)}
-            </div>
-          </section>
-        ) : contacts.map(c=><div key={c.id}
+      {contact&&!reviewer&&<ProgressTimeline key={contact.id+contact.progress} status={contact.progress} reviewer={reviewer} automated={flow?.review?.state} appointment={contact} now={tick} interviews={linkedSeminars}>{branch}</ProgressTimeline>}
+      {!reviewer&&!contact&&<ProgressTimeline status={priority?.progress??activeContacts[0]?.progress??"start"} overview={priority??activeContacts[0]} reviewer={reviewer} interviews={seminars.filter(s=>s.contact_id===(priority??activeContacts[0])?.id)}/>}
+      {!reviewer&&tasks.length>0&&<details className="peak-tasks" open={tasks.length<4||undefined}>
+        <summary>Next actions ({tasks.length})</summary>
+        {tasks.map(({contact:c,step})=><Link key={c.id} href={"/recruitment?contact="+c.id}>
+          <strong>{reviewer?c.candidate_name:c.reviewer_name}</strong>
+          <span>{step.current===3&&c.interview_at?localDate(c.interview_at)+" UTC+8":c.position_title}</span>
+          <b>{step.action} →</b></Link>)}
+      </details>}
+      {!detail&&reviewer&&<CandidateBoard contacts={contacts} sessions={sessions} now={tick}
+        reinvite={c=>setInvitation({id:c.package,name:c.candidate_name,reinvite:true})}/>}
+      {!reviewer&&<Section title="Application progress" collapsible={false}><div className="space-y-2">
+        {!contacts.length&&<p>No applications or invitations yet.</p>}
+        {contacts.map(c=><div key={c.id}
           className={`rounded-xl border p-3 transition hover:border-accent/60 ${selected===c.id?"border-accent/60 bg-accent/10":"border-ink/15 bg-white/40"}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <ReviewerDetails id={c.reviewer} name={c.reviewer_name} email={c.reviewer_email} company={c.company}/>
+            <div>
+              {c.position_title&&<p className="font-medium">{c.position_title} · {c.position_company}</p>}
+              <ReviewerDetails id={c.reviewer} name={c.reviewer_name} email={c.reviewer_email} company={c.company}/>
+            </div>
             <button type="button" disabled={busy} aria-current={selected===c.id?"true":undefined}
               className="rounded-full bg-white/70 px-3 py-1 text-sm text-accent hover:bg-white focus-visible:outline-accent"
               onClick={()=>choose(c.id)}>
@@ -240,6 +292,31 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
         </div>)}
       </div></Section>}
       {(!reviewer || detail) && <>
+      {contact&&reviewer&&<ProgressTimeline key={contact.id+contact.progress} status={contact.progress} reviewer={reviewer} automated={flow?.review?.state} appointment={contact} now={tick} interviews={linkedSeminars}>{branch}</ProgressTimeline>}
+      {contact&&accepted&&flow&&<Planner key={root+flow.interview_at+flow.booked+flow.location} root={root} title={"Interview · "+(contact.position_title||contact.candidate_name)} flow={flow} now={tick} reviewer={reviewer} allowEdit={!!flow.report&&(!flow.booked||canReschedule)} busy={busy} run={run}/>}
+      {accepted&&flow?.booked&&flow.review&&<Debrief key={root} root={root} reviewer={reviewer} review={flow.review} run={run} busy={busy}/>}
+      {accepted&&!flow&&<p role="status">Preparing interview questions…</p>}
+      {accepted&&flow&&<Section id="interview" title={flow.submitted?"Written answers":"Written questions"}><div className="space-y-3">
+        {((reviewer&&flow.stage==="question_review")||(!reviewer&&flow.stage==="pre_interview"&&!flow.submitted))&&
+          <WrittenRound key={root} root={root} account={account.id} reviewer={reviewer} questions={flow.questions||[]} busy={busy} finish={run}/>}
+        {reviewer&&flow.stage==="pre_interview"&&!flow.submitted&&<>
+          <p role="status">The questions are finalized. Waiting for {contact?.candidate_name ?? "the candidate"} to submit written answers.</p>
+          {!!flow.questions?.length&&<details className={card}>
+            <summary className="cursor-pointer font-medium">View finalized questions ({flow.questions.length})</summary>
+            <ol className="list-decimal space-y-2 pl-5">{flow.questions.map(q=><li key={q.question_id}>{q.text}</li>)}</ol>
+          </details>}
+        </>}
+        {!reviewer&&flow.stage==="question_review"&&<p>Your reviewer is preparing the questions.</p>}
+        {!reviewer&&flow.submitted&&<p>{flow.interview_at?"Your written answers have been submitted.":"Your answers are waiting for review."}</p>}
+        {reviewer&&flow.report&&<><p>{flow.report.summary}</p>{flow.questions?.map(q=><div className={card} key={q.question_id}><strong>{q.text}</strong><p>{flow.report?.answers[q.question_id]}</p><p className="text-sm text-ink/75">{flow.report?.comments[q.question_id]}</p></div>)}
+          <InterviewFollowUps key={root} root={root}/>
+        </>}
+        {flow.interview_history.length>0&&<details className={card}>
+          <summary className="cursor-pointer font-medium">Previous interview times</summary>
+          <ul className="mt-2 space-y-1 text-sm">{flow.interview_history.map((entry,index)=>
+            <li key={index}>{localDate(entry.interview_at)} (UTC+8), {entry.location} · {entry.booked?"Previously confirmed":"Previously proposed"}</li>)}</ul>
+        </details>}
+      </div></Section>}
       {contact&&<Section title={reviewer?"Candidate profile":contact.reviewer_name} collapsible={false}>
         <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
           <div className="min-w-0">
@@ -253,18 +330,18 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
           </div>
           {accepted && reviewer && <AvatarPreview contactId={contact.id} name={contact.candidate_name}/>}
         </div>
-        {contact.status==="pending"&&!reviewer&&<div className="mt-3 flex gap-2">
-          <button className={pill} disabled={busy} onClick={()=>run(root+"/respond?accept=true")}>Accept contact invitation</button>
+        {contact.position_title&&<p className="mt-3 font-medium">{contact.position_title} · {contact.position_company}</p>}
+        {canRespond&&<div id="contact-response" className="mt-3 flex gap-2 scroll-mt-24">
+          <button className={pill} disabled={busy} onClick={()=>run(root+"/respond?accept=true")}>{applying?"Accept application":"Accept contact invitation"}</button>
           <button className={outline} disabled={busy} onClick={()=>run(root+"/respond?accept=false")}>Decline</button>
         </div>}
         {accepted && reviewer && <div className="mt-3 space-y-2">
-          {seminars.filter(s=>s.contact_id===contact.id).map(s=><div key={s.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-xl border border-ink/15 bg-white/40 px-4 py-3 text-sm">
+          {linkedSeminars.map(s=><div key={s.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-xl border border-ink/15 bg-white/40 px-4 py-3 text-sm">
             {s.accepted ? <Link className="text-accent link-btn" href={`/seminar?session=${encodeURIComponent(s.id)}`}>{s.title}</Link> : <strong>{s.title}</strong>}
-            <span className="text-slate-600">({s.recordings_submitted?"Recordings submitted":"Awaiting reviewer recordings"})</span>
+            <span className="text-slate-600">({s.revision?"Report published · v"+s.revision:s.recordings_submitted?"Recordings submitted":"Awaiting reviewer recordings"})</span>
           </div>)}
-          {contact.progress==="interview_confirmed"&&<Link className={outline+" inline-block"} href={`/seminar?contact=${encodeURIComponent(contact.id)}`}>Create offline seminar</Link>}
+          {contact.progress==="interview_confirmed"&&!linkedSeminars.length&&<Link className={outline+" inline-block"} href={`/seminar?contact=${encodeURIComponent(contact.id)}`}>Add interview recordings</Link>}
         </div>}
-        {contact.status==="pending"&&reviewer&&<p className="mt-2">Waiting for the candidate to respond.</p>}
       </Section>}
       {accepted&&!!evidence.length&&<details><summary>Historical evidence (read only)</summary>{evidence.map(item=><p key={item.id}>
         {item.label}, {titleFor(item.state)} {item.url&&<a href={item.url} target="_blank" rel="noreferrer">Link</a>}
@@ -283,44 +360,13 @@ function RecruitmentWorkspace({contactId, progress,peer}:{contactId:string; prog
         </div>
         {!!profile?.colleagues.length&&<div className={card}><h3>Company activity</h3>{profile.colleagues.map((p,i)=><p key={i}>{p.name}, {titleFor(p.status)}{p.progress?", "+titleFor(p.progress):""}, {p.activity} UTC</p>)}</div>}
       </div></Section>}
-      {accepted&&!flow&&<p role="status">Preparing interview questions…</p>}
-      {accepted&&flow&&<Section id="interview" title="Interview" collapsible={false}><div className="space-y-3">
-        {reviewer&&flow.stage==="question_review"&&<><ol className="list-decimal space-y-2 pl-5">{flow.questions?.map(q=><li key={q.question_id+q.text}>
-          <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e=>{const data=formData(e);void run(root+"/recruitment/questions/"+q.question_id,{text:data.get("text")},"PATCH");}}>
-            <input aria-label={"Question "+q.question_id} className={input} name="text" maxLength={1200} defaultValue={q.text} required/>
-            <button className={outline} disabled={busy}>Save</button>
-            <button className={outline} type="button" disabled={busy||flow.questions?.length===1} onClick={()=>run(root+"/recruitment/questions/"+q.question_id,undefined,"DELETE")}>Remove</button>
-          </form>
-        </li>)}</ol>
-          <button className={pill} disabled={busy} onClick={()=>run(root+"/recruitment/finalize")}>Finalize questions</button></>}
-        {reviewer&&flow.stage==="pre_interview"&&!flow.submitted&&<>
-          <p role="status">The questions are finalized. Waiting for {contact?.candidate_name ?? "the candidate"} to submit written answers.</p>
-          {!!flow.questions?.length&&<details className={card}>
-            <summary className="cursor-pointer font-medium">View finalized questions ({flow.questions.length})</summary>
-            <ol className="list-decimal space-y-2 pl-5">{flow.questions.map(q=><li key={q.question_id}>{q.text}</li>)}</ol>
-          </details>}
-        </>}
-        {!reviewer&&flow.stage==="question_review"&&<p>Your reviewer is preparing the questions.</p>}
-        {!reviewer&&flow.stage==="pre_interview"&&!flow.submitted&&<>
-          {flow.questions?.map(q=><label className="block" key={q.question_id}>{q.text}<textarea className={input} maxLength={6000} value={answers[q.question_id]??""} onChange={e=>setAnswers({...answers,[q.question_id]:e.target.value})}/></label>)}
-          <button className={pill} disabled={busy||!flow.questions?.every(q=>answers[q.question_id]?.trim())} onClick={()=>run(root+"/recruitment/answers",{answers})}>Submit answers</button>
-        </>}
-        {!reviewer&&flow.submitted&&!flow.interview_at&&<p>Your answers are waiting for review.</p>}
-        {reviewer&&flow.report&&<><p>{flow.report.summary}</p>{flow.questions?.map(q=><div className={card} key={q.question_id}><strong>{q.text}</strong><p>{flow.report?.answers[q.question_id]}</p><p className="text-sm text-ink/75">{flow.report?.comments[q.question_id]}</p></div>)}
-          <InterviewFollowUps key={root} root={root}/>
-          {!flow.booked&&<form className="space-y-2" onSubmit={e=>{const data=formData(e);void run(root+"/recruitment/interview",{time:data.get("time")+"+08:00",location:data.get("location")});}}>
-            <label className="block">Interview time (UTC+8)<input className={input} type="datetime-local" name="time" required /></label>
-            <label className="block">Interview location<input className={input} name="location" maxLength={300} required /></label>
-            <button className={pill} disabled={busy}>Send in-person interview invitation</button></form>}</>}
-        {flow.interview_at&&<div className={card}><h3 className="font-semibold">{flow.booked?"Interview confirmed":"In-person interview invitation"}</h3><p>{localDate(flow.interview_at)} (UTC+8), {flow.location}</p>
-          {!reviewer&&!flow.booked&&<button className={pill} disabled={busy} onClick={()=>run(root+"/recruitment/confirm")}>Accept interview invitation</button>}</div>}
-      </div></Section>}
       </>}
     </>}
     {invitation && <ContactInvitationDialog packageId={invitation.id} name={invitation.name} primaryCompany={user.company} reinvite={invitation.reinvite}
-      onClose={()=>setInvitation(undefined)} onSent={status=>{
-        setItems(current=>current.map(item=>item.id===invitation.id?{...item,contact_status:status}:item));
+      onClose={()=>setInvitation(undefined)} onSent={(status,contact)=>{
+        if (invitation.reinvite) setItems(current=>current.map(item=>item.id===invitation.id?{...item,contact_status:status}:item));
         setInvitation(undefined);
+        if (contact) router.push(`/recruitment?contact=${encodeURIComponent(contact)}`);
         void refresh().catch(()=>{});
       }}/>}
   </main>;

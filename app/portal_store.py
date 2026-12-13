@@ -1,5 +1,6 @@
 """Persistence and session handling for the recruitment portal."""
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -12,6 +13,18 @@ from fastapi import HTTPException, Request
 ROOT = Path(os.getenv("PORTAL_DATA_DIR", Path(__file__).resolve().parents[1] / ".cache" / "portal"))
 COOKIE = "aie1903_session"
 STAGES = ("Studying", "Employed", "Seeking work", "Other")
+
+CONTACTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS contacts (
+    id TEXT PRIMARY KEY, reviewer TEXT NOT NULL REFERENCES accounts(id),
+    package TEXT NOT NULL REFERENCES packages(id), status TEXT NOT NULL DEFAULT 'pending',
+    activity TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, case_id TEXT,
+    interview_at TEXT, location TEXT, booked INTEGER NOT NULL DEFAULT 0,
+    position_id TEXT, candidate_id TEXT REFERENCES accounts(id), position_title TEXT,
+    position_company TEXT, position_snapshot TEXT, initiated_by TEXT NOT NULL DEFAULT 'reviewer'
+        CHECK(initiated_by IN ('candidate', 'reviewer'))
+);
+"""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS companies (
@@ -27,6 +40,8 @@ CREATE TABLE IF NOT EXISTS company_positions (
     sort_order INTEGER NOT NULL,
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
+    id TEXT NOT NULL,
+    matching TEXT NOT NULL DEFAULT '{}',
     PRIMARY KEY (company_code, sort_order)
 );
 CREATE TABLE IF NOT EXISTS accounts (
@@ -34,6 +49,10 @@ CREATE TABLE IF NOT EXISTS accounts (
     role TEXT NOT NULL, name TEXT NOT NULL, company TEXT, phone TEXT,
     school TEXT, degree TEXT, stage TEXT,
     avatar_model_id TEXT CHECK(avatar_model_id IN ('intro3d', 'male2', 'female'))
+);
+CREATE TABLE IF NOT EXISTS candidate_matching (
+    account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    preferences TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS company_managers (
     company_code TEXT NOT NULL REFERENCES companies(code),
@@ -62,13 +81,13 @@ CREATE TABLE IF NOT EXISTS favorites (
     reviewer TEXT NOT NULL REFERENCES accounts(id), package TEXT NOT NULL REFERENCES packages(id),
     PRIMARY KEY(reviewer, package)
 );
-CREATE TABLE IF NOT EXISTS contacts (
-    id TEXT PRIMARY KEY, reviewer TEXT NOT NULL REFERENCES accounts(id),
-    package TEXT NOT NULL REFERENCES packages(id), status TEXT NOT NULL DEFAULT 'pending',
-    activity TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, case_id TEXT,
-    interview_at TEXT, location TEXT, booked INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(reviewer, package)
+""" + CONTACTS_SCHEMA + """
+CREATE TABLE IF NOT EXISTS interview_proposal_history (
+    id INTEGER PRIMARY KEY,
+    contact TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    interview_at TEXT NOT NULL, location TEXT, booked INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_interview_proposal_contact ON interview_proposal_history(contact, id);
 CREATE TABLE IF NOT EXISTS ratings (
     contact TEXT PRIMARY KEY REFERENCES contacts(id), rating REAL NOT NULL CHECK(rating BETWEEN 0 AND 10)
 );
@@ -109,6 +128,16 @@ def db():
 def initialize():
     with db() as conn:
         conn.executescript(SCHEMA)
+        migrate_contacts(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS meeting_reviews (
+            contact TEXT PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE, stamp TEXT, link TEXT,
+            state TEXT NOT NULL, meeting_id TEXT, transcript TEXT, report TEXT, due INTEGER, attempts INTEGER DEFAULT 0)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS candidate_times (
+            contact TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+            slot TEXT NOT NULL, PRIMARY KEY(contact, slot))""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS interview_options (
+            contact TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+            slot TEXT NOT NULL, PRIMARY KEY(contact, slot))""")
         account_columns = {column["name"] for column in conn.execute("PRAGMA table_info(accounts)")}
         if "avatar_model_id" not in account_columns:
             conn.execute("""ALTER TABLE accounts ADD COLUMN avatar_model_id TEXT CHECK(avatar_model_id IN ('intro3d', 'male2', 'female'))""")
@@ -138,20 +167,67 @@ def initialize():
             conn.execute("""UPDATE company_positions
                             SET description = (SELECT position_description FROM companies
                                                WHERE code = company_positions.company_code)""")
-        conn.execute("""INSERT OR IGNORE INTO company_positions (company_code, sort_order, title, description)
-                        SELECT code, 0, position, position_description FROM companies WHERE position <> ''""")
+        if "id" not in columns:
+            conn.execute("ALTER TABLE company_positions ADD COLUMN id TEXT")
+        if "matching" not in columns:
+            conn.execute("ALTER TABLE company_positions ADD COLUMN matching TEXT NOT NULL DEFAULT '{}'")
+        conn.execute("UPDATE company_positions SET id=lower(hex(randomblob(16))) WHERE id IS NULL")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_company_positions_id ON company_positions(id)")
+        conn.execute("""INSERT OR IGNORE INTO company_positions (company_code, sort_order, title, description, id)
+                        SELECT c.code, 0, c.position, c.position_description, lower(hex(randomblob(16)))
+                        FROM companies c WHERE c.position <> '' AND NOT EXISTS (
+                            SELECT 1 FROM company_positions p WHERE p.company_code=c.code
+                        )""")
         conn.executescript(Path(__file__).with_name("coordination.sql").read_text(encoding="utf-8"))
+        from app.portal_mail import SCHEMA as mail_schema
+        conn.executescript(mail_schema)
         # After a server restart no worker owns an in-progress matching round.
         conn.execute("""UPDATE seminar_generation SET status='failed' WHERE status='generating'
                         AND round_id NOT IN (SELECT round_id FROM auto_rounds)""")
 
 
+def migrate_contacts(conn):
+    # Rebuild the legacy table to replace its pairwise constraint while preserving references.
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("BEGIN IMMEDIATE")
+    columns = {column["name"] for column in conn.execute("PRAGMA table_info(contacts)")}
+    if "position_id" not in columns:
+        conn.execute(CONTACTS_SCHEMA.replace("IF NOT EXISTS contacts", "contacts_next"))
+        legacy = "id, reviewer, package, status, activity, case_id, interview_at, location, booked"
+        conn.execute(f"INSERT INTO contacts_next ({legacy}) SELECT {legacy} FROM contacts")
+        conn.execute("DROP TABLE contacts")
+        conn.execute("ALTER TABLE contacts_next RENAME TO contacts")
+        if conn.execute("PRAGMA foreign_key_check").fetchone():
+            raise RuntimeError("Invalid foreign keys after contact migration")
+    elif "position_snapshot" not in columns:
+        conn.execute("ALTER TABLE contacts ADD COLUMN position_snapshot TEXT")
+    conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_legacy
+                     ON contacts(reviewer, package) WHERE position_id IS NULL""")
+    conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_position
+                     ON contacts(position_id, candidate_id) WHERE position_id IS NOT NULL""")
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = ON")
+
+
 def replace_company_positions(conn, code, positions):
+    available = {entry["id"]: entry for entry in company_positions(conn, code)}
+    submitted = {position["id"] for position in positions if position.get("id")}
+    rows = []
+    for index, position in enumerate(positions):
+        position_id = position.get("id")
+        if position_id and position_id not in available:
+            raise HTTPException(409, "Hiring positions changed. Reload company settings.")
+        if not position_id:
+            position_id = next((entry["id"] for entry in available.values()
+                                if entry["id"] not in submitted and entry["title"] == position["title"]), None)
+        previous = available.pop(position_id, {})
+        matching = {key: position.get(key, previous.get(key)) for key in
+                    ("location", "work_mode", "required_skills", "preferred_skills")
+                    if key in position or key in previous}
+        rows.append((code, index, position["title"], position["description"], position_id or uid(), json.dumps(matching)))
     conn.execute("DELETE FROM company_positions WHERE company_code=?", (code,))
-    conn.executemany(
-        "INSERT INTO company_positions (company_code, sort_order, title, description) VALUES (?, ?, ?, ?)",
-        [(code, index, title, description) for index, (title, description) in enumerate(positions)],
-    )
+    conn.executemany("""INSERT INTO company_positions (company_code, sort_order, title, description, id, matching)
+                        VALUES (?, ?, ?, ?, ?, ?)""", rows)
 
 
 def create_company(conn, *, code, name, positions, website, reviewer_ids, description=None):
@@ -164,7 +240,7 @@ def create_company(conn, *, code, name, positions, website, reviewer_ids, descri
     inserted = conn.execute(
         """INSERT INTO companies (code, name, position, position_description, website, description)
            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(code) DO NOTHING""",
-        (code, name, *positions[0], website, description or ""),
+        (code, name, positions[0]["title"], positions[0]["description"], website, description or ""),
     )
     if not inserted.rowcount:
         raise HTTPException(409, "This company code is already in use.")
@@ -184,9 +260,14 @@ def company_manager(conn, code, reviewer_id):
 
 
 def company_positions(conn, code):
-    return [dict(position) for position in conn.execute(
-        "SELECT title, description FROM company_positions WHERE company_code=? ORDER BY sort_order", (code,)
+    return [position_details(position) for position in conn.execute(
+        "SELECT id, title, description, matching FROM company_positions WHERE company_code=? ORDER BY sort_order", (code,)
     )]
+
+
+def position_details(position):
+    return {"id": position["id"], "title": position["title"], "description": position["description"],
+            **json.loads(position["matching"])}
 
 
 def reviewer_companies(conn, reviewer_id):
@@ -225,7 +306,7 @@ def update_company(conn, code, reviewer_id, *, name, positions, website, descrip
                               description=COALESCE(?, description)
                               WHERE code=? AND EXISTS (
                                   SELECT 1 FROM company_managers WHERE company_code=companies.code AND reviewer_id=?
-                              )""", (name, *positions[0], website, description, code, reviewer_id))
+                              )""", (name, positions[0]["title"], positions[0]["description"], website, description, code, reviewer_id))
     if not updated.rowcount:
         raise HTTPException(403, "Only this company's managers can edit its information.")
     replace_company_positions(conn, code, positions)

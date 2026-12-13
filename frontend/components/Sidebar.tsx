@@ -1,14 +1,14 @@
 "use client";
 
-import { useState } from "react";
+
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ContactRound, GitPullRequest, Mail, NotebookPen, Users, University } from "lucide-react";
+import { CalendarDays, Compass, MountainSnow, ContactRound, GitPullRequest, Mail, NotebookPen, Users, University } from "lucide-react";
 import AccountMenu from "./AccountMenu";
 import type { Person } from "@/lib/portal";
 const NAV = [
-  { href: "/recruitment", label: "Recruitment", icon: <span aria-hidden="true">◎</span> },
-  { href: "/seminar", label: "Seminar", icon: <span aria-hidden="true">▣</span> },
+  { href: "/recruitment", label: "Recruitment", icon: <Compass size={17}/> },
+  { href: "/seminar", label: "Meetings", icon: <CalendarDays size={17}/> },
   {
     href: "/methodology",
     label: "Methodology",
@@ -20,35 +20,6 @@ const NAV = [
     ),
   },
 ];
-
-const AVATAR_IMAGE_URL = `https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=${encodeURIComponent(
-  "anime key visual style, 2D illustration, clean lineart, cel shading, soft studio lighting, highly detailed, head-and-shoulders portrait of a friendly confident young academic researcher, neat dark hair, smart business casual attire, gentle smile, looking at viewer, soft glacier blue gradient background, centered avatar composition. negative: lowres, bad anatomy, extra fingers, blurry, watermark, text, logo, realistic photo, 3d render",
-)}&image_size=square`;
-
-/** 品牌位候选人动漫头像；外链图失败时回退本地 SVG 学者剪影，固定尺寸避免布局抖动。 */
-function BrandAvatar() {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-accent/15 ring-1 ring-accent/25">
-      {failed ? (
-        <svg viewBox="0 0 32 32" className="h-full w-full" role="img" aria-label="Candidate avatar">
-          <rect width="32" height="32" fill="rgba(40,101,127,0.14)" />
-          <circle cx="16" cy="12.5" r="5.2" fill="#28657f" />
-          <path d="M6.5 27c1-5.4 5-8 9.5-8s8.5 2.6 9.5 8z" fill="#28657f" />
-        </svg>
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={AVATAR_IMAGE_URL}
-          alt=""
-          loading="eager"
-          className="h-full w-full object-cover"
-          onError={() => setFailed(true)}
-        />
-      )}
-    </span>
-  );
-}
 
 /** 左侧导航栏：品牌区 + 页面导航 + 底部身份位。玻璃质感，与背景同色。 */
 export default function Sidebar({ user }: { user: Person }) {
@@ -69,12 +40,12 @@ export default function Sidebar({ user }: { user: Person }) {
   ];
   const brand = (
     <Link href={manager?"/manager":"/recruitment"} className="flex items-center gap-3 px-2">
-      <BrandAvatar />
+      <span className="peak-mark"><MountainSnow size={26}/></span>
       <span className="min-w-0">
         <span className="block truncate text-base font-semibold text-ink">
           {manager ? "Seminar Manager" : reviewer ? "Reviewer" : "Candidate"}
         </span>
-        <span className="mt-0.5 block truncate text-sm text-ink/70">AIE1903, v3.0</span>
+        <span className="mt-0.5 block truncate text-sm text-ink/70">AIE1903</span>
       </span>
     </Link>
   );

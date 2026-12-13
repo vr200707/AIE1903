@@ -1,7 +1,7 @@
 "use client";
 
 import {useCallback,useEffect,useState,type FormEvent} from "react";
-import {CompanyFields,readPositions,type Company} from "@/components/company/CompanyFields";
+import {CompanyFields,readPositions,type Company,type Position} from "@/components/company/CompanyFields";
 import ReviewerPicker, {type ReviewerChoice} from "@/components/company/ReviewerPicker";
 import {Section} from "@/components/Section";
 import {pill,portal} from "@/lib/portal";
@@ -18,7 +18,9 @@ function CompanyEditor({company,refresh}:{company:CompanyAccess;refresh:()=>Prom
     const fields=Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);setError("");setSaved(false);
     try{
-      await portal(`/companies/${encodeURIComponent(company.code)}`,"PUT",{...fields,positions:readPositions(positions)});
+      const result = await portal<{positions: Position[]}>(`/companies/${encodeURIComponent(company.code)}`, "PUT",
+        {...fields, positions: readPositions(positions)});
+      setPositions(result.positions);
       setSaved(true);
     }catch(e){setError(e instanceof Error?e.message:String(e));}
     finally{setBusy(false);}

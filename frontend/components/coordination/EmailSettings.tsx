@@ -1,4 +1,6 @@
 "use client";
+import EmailBinding from "../EmailBinding";
+import {useWorkspaceAccount} from "../PortalGate";
 import { useState } from "react";
 import { RotateCw } from "lucide-react";
 import { portal } from "@/lib/portal";
@@ -6,12 +8,13 @@ import type { Delivery, Smtp } from "@/lib/coordination";
 import { useAction, usePortalData } from "./usePortalData";
 
 export default function EmailSettings() {
+  const account=useWorkspaceAccount();
   const settings=usePortalData<Smtp>("/manager/email");
   const outbox=usePortalData<Delivery[]>("/manager/outbox",8000);
   const {act,busy,message}=useAction(async()=>{await Promise.all([settings.refresh(),outbox.refresh()]);});
   const [edited,setEdited]=useState(0);
   const smtp=settings.data;
-  return <><p role="status">{settings.error||outbox.error||message}</p>
+  return <><EmailBinding profile email={account.email}/><p role="status">{settings.error||outbox.error||message}</p>
     {smtp&&<form key={edited} onSubmit={e=>{
       e.preventDefault();const f=new FormData(e.currentTarget);
       void act(async()=>{await portal("/manager/email","PUT",{
