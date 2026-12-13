@@ -10,7 +10,7 @@ export default function ContactInvitationDialog({packageId, name, primaryCompany
   primaryCompany?: string;
   reinvite?: boolean;
   onClose: () => void;
-  onSent: (status: string) => void;
+  onSent: (status: string, contact?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -47,6 +47,7 @@ export default function ContactInvitationDialog({packageId, name, primaryCompany
   function togglePosition(index: number, checked: boolean, description: string) {
     setSelected(current => {
       const next = {...current};
+      if (checked && !reinvite) return {[index]: description};
       if (checked) next[index] = description;
       else delete next[index];
       return next;
@@ -55,11 +56,21 @@ export default function ContactInvitationDialog({packageId, name, primaryCompany
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!company || !positions.length || positions.some(position => !position.description) || !companyDescription.trim() || busy) return;
+    if (!company || !positions.length || busy) return;
+    if (reinvite && (positions.some(position => !position.description) || !companyDescription.trim())) return;
     setBusy(true);
     setError("");
     try {
-      const path = `/packages/${encodeURIComponent(packageId)}/invite${reinvite ? "?reinvite=true" : ""}`;
+      if (!reinvite) {
+        const positionId = company.positions[positions[0].index].id;
+        if (!positionId) throw Error("This position is unavailable. Reopen the invitation.");
+        const result = await portal<{id: string | null; status: string}>(
+          `/market/positions/${encodeURIComponent(positionId)}/invite`, "POST", {package_id: packageId});
+        if (!result.id) throw Error("This candidate already has a request for this position with another reviewer.");
+        onSent(result.status, result.id);
+        return;
+      }
+      const path = `/packages/${encodeURIComponent(packageId)}/invite?reinvite=true`;
       const {status} = await portal<{status: string}>(path, "POST", {
         company_code: company.code, company_description: companyDescription.trim(), positions,
       });
@@ -92,25 +103,25 @@ export default function ContactInvitationDialog({packageId, name, primaryCompany
         }}>{companies.map(entry => <option key={entry.code} value={entry.code}>{entry.name}</option>)}</select>
       </label> : <p className="font-medium">{company.name}</p>}
       <fieldset disabled={busy} className="space-y-2">
-        <legend className="mb-2 font-medium">Select one or more hiring positions</legend>
+        <legend className="mb-2 font-medium">{reinvite ? "Select one or more hiring positions" : "Select a hiring position"}</legend>
         {company.positions.map((position, index) => <div key={index} className="space-y-2 rounded-xl border border-ink/15 p-3">
           <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={selected[index] !== undefined}
+            <input type={reinvite ? "checkbox" : "radio"} name={reinvite ? undefined : "position"} className="mt-1" checked={selected[index] !== undefined}
               onChange={event => togglePosition(index, event.target.checked, position.description)}/>
             {position.title}
           </label>
-          {selected[index] !== undefined && <label className="block text-sm">Requirements for {position.title}
+          {reinvite && selected[index] !== undefined && <label className="block text-sm">Requirements for {position.title}
             <textarea className={input + " mt-1"} required maxLength={4000} rows={3} value={selected[index]}
               onChange={event => setSelected(current => ({...current, [index]: event.target.value}))}/>
           </label>}
         </div>)}
       </fieldset>
-      <label className="block">Company description
+      {reinvite && <label className="block">Company description
         <textarea className={input + " mt-1"} required maxLength={4000} rows={3} disabled={busy} value={companyDescription}
           onChange={event => setCompanyDescription(event.target.value)}/>
-      </label>
+      </label>}
       <p className="break-all text-sm text-ink/75">Company website · {company.website}</p>
-      <button className={pill} disabled={busy || !positions.length || !companyDescription.trim() || positions.some(position => !position.description)}>
+      <button className={pill} disabled={busy || !positions.length || (reinvite && (!companyDescription.trim() || positions.some(position => !position.description)))}>
         {busy ? "Sending…" : "Send invitation"}
       </button>
     </form>}

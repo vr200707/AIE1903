@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./alpine.css";
 import PortalGate from "@/components/PortalGate";
 import ScrollReveal from "@/components/ScrollReveal";
 import { IdentityProvider } from "@/components/IdentityProvider";

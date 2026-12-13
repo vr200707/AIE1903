@@ -16,7 +16,8 @@ from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from pypdf import PdfReader
 
-from app import evidence_review, interview_service, personal_profile, preinterview, seminar_store, workflow_service as workflow
+from app import portal_mail, meeting_review, tencent_meeting as meeting
+from app import evidence_review, interview_service, personal_profile, preinterview, recruitment_market, seminar_store, workflow_service as workflow
 from app.career_model import assign_avatar_model, candidate_avatar_variant, display_cards, sample_model
 from app.cv_images import extract_cv_images
 from app.extractor import extract_profile
@@ -42,10 +43,18 @@ class HiringPosition(BaseModel):
     description: str = Field(min_length=1, max_length=4000)
 
 
+class CompanyPosition(HiringPosition):
+    id: str | None = Field(default=None, max_length=64)
+    location: str = Field(default="", max_length=120)
+    work_mode: recruitment_market.WorkMode | None = None
+    required_skills: recruitment_market.Labels = Field(default_factory=list)
+    preferred_skills: recruitment_market.Labels = Field(default_factory=list)
+
+
 class CompanyDetails(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=120)
-    positions: list[HiringPosition] = Field(min_length=1)
+    positions: list[CompanyPosition] = Field(min_length=1)
     website: HttpUrl
     description: str | None = Field(default=None, max_length=4000)
 
@@ -58,7 +67,7 @@ class CompanyDetails(BaseModel):
 
     def store_fields(self):
         return {"name": self.name, "website": str(self.website), "description": self.description,
-                "positions": [(position.title, position.description) for position in self.positions]}
+                "positions": [position.model_dump(exclude_unset=True) for position in self.positions]}
 
 
 class CompanyRegistration(CompanyDetails):
@@ -136,7 +145,7 @@ def save_company(code: str, body: CompanyDetails, user=User):
     role_required(user, "reviewer")
     with db() as conn:
         update_company(conn, code, user["id"], **body.store_fields())
-    return {"ok": True}
+        return {"ok": True, "positions": company_positions(conn, code)}
 
 
 class Text(BaseModel):
@@ -155,6 +164,8 @@ class ContactInvitation(BaseModel):
 
 
 class InterviewInvite(BaseModel):
+    recording: bool = False
+    alternatives: list[datetime] = Field(default_factory=list, max_length=4)
     time: datetime
     location: str = Field(min_length=1, max_length=300)
 
@@ -290,7 +301,7 @@ def store_pdf(conn,owner,filename,data,source=None):
 
 
 @router.post("/register")
-def register(request: Request,response: Response,name: str=Form(...),email: str=Form(...),
+def register(request: Request,response: Response,code: str=Form(""),name: str=Form(...),email: str=Form(...),
              password: str=Form(...),role: str=Form(...),company: str=Form(""),
              phone: str=Form(""),school: str=Form(""),degree: str=Form(""),stage: str=Form(""),
              cv: list[UploadFile] | None=File(None)):
@@ -299,10 +310,16 @@ def register(request: Request,response: Response,name: str=Form(...),email: str=
     if role=="candidate" and not cv:
         raise HTTPException(422,"Upload your first résumé.")
     document=resume_upload(cv) if role=="candidate" else None
+    verify_email=bool(portal_mail.settings() or code)
     with db() as conn:
+        if verify_email:
+            email=portal_mail.address(email)
+            portal_mail.verify(conn,"register",email,code)
         user=create_account(conn,email=email,password=password,role=role,name=name,
                             company=company.strip().lower() if role=="reviewer" else None,
                             phone=phone,school=school,degree=degree,stage=stage)
+        if verify_email:
+            portal_mail.bind(conn,user["id"],email)
         if document:
             store_pdf(conn,user["id"],*document)
     return set_session(response,user,request)
@@ -334,7 +351,7 @@ def packages(user=User):
     with db() as conn:
         rows=conn.execute("""SELECT p.id,p.filename,p.analysis_status,a.name,a.school,a.degree,a.stage,
             EXISTS(SELECT 1 FROM favorites f WHERE f.package=p.id AND f.reviewer=?) AS favorite,
-            (SELECT status FROM contacts c WHERE c.package=p.id AND c.reviewer=?) AS contact_status
+            (SELECT status FROM contacts c WHERE c.package=p.id AND c.reviewer=? AND c.position_id IS NULL) AS contact_status
             FROM packages p JOIN accounts a ON p.owner=a.id
             WHERE ?='reviewer' OR p.owner=? ORDER BY a.name,p.filename""",
                           (user["id"],user["id"],user["role"],user["id"]))
@@ -356,9 +373,9 @@ def pdf(ident: str,user=User):
 
 
 @lru_cache(maxsize=64)
-def resume_cover(path):
+def resume_cover(path, number=1, size=640):
     from pdf2image import convert_from_path
-    pages = convert_from_path(path, first_page=1, last_page=1, size=640, timeout=15)
+    pages = convert_from_path(path, first_page=number, last_page=number, size=size, timeout=15)
     with pages[0] as page, BytesIO() as output:
         page.convert("RGB").save(output, "JPEG", quality=82)
         return output.getvalue()
@@ -370,6 +387,23 @@ def package_cover(ident: str, user=User):
         package = get_package(conn, ident, user)
     return Response(resume_cover(ROOT / "pdf" / (package["id"] + ".pdf")),
                     media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/packages/{ident}/pages/{number}")
+def resume_page(ident: str, number: int, user=User):
+    with db() as conn:
+        package = get_package(conn, ident, user)
+    path = ROOT / "pdf" / (package["id"] + ".pdf")
+    with path.open("rb") as source:
+        count = len(PdfReader(source).pages)
+    if not 1 <= number <= count:
+        raise HTTPException(404, "Page not found.")
+    try:
+        image = resume_cover(path, number, 1680)
+    except Exception as exc:
+        raise HTTPException(503, "Preview unavailable. Open the original PDF.") from exc
+    return Response(image, media_type="image/jpeg",
+                    headers={"Cache-Control": "private, no-store", "X-Page-Count": str(count)})
 
 
 @router.put("/packages/{ident}/favorite")
@@ -398,8 +432,10 @@ def contact_for(conn,ident,user,status=None):
 
 def notice(conn, recipient, subject, path, event=None, body=""):
     ident = token_hash(f"{recipient}:{event}") if event else uid()
-    conn.execute("INSERT OR IGNORE INTO portal_notices(id,account,subject,body,path) VALUES (?,?,?,?,?)",
+    inserted=conn.execute("INSERT OR IGNORE INTO portal_notices(id,account,subject,body,path) VALUES (?,?,?,?,?)",
                  (ident, recipient, subject, body, path))
+    if inserted.rowcount:
+        portal_mail.enqueue(conn,ident,recipient)
 
 
 def contact_notice(conn, row, actor, subject, event=None, section=""):
@@ -410,11 +446,13 @@ def contact_notice(conn, row, actor, subject, event=None, section=""):
 
 def contact_progress(row):
     if row["status"] != "accepted":
-        return "invitation_" + row["status"]
+        kind = "application" if row["initiated_by"] == "candidate" else "invitation"
+        return kind + "_" + row["status"]
     if row["booked"]:
         return "interview_confirmed"
     if row["interview_at"]:
-        return "interview_invited"
+        time = stored_interview_time(row["interview_at"])
+        return "interview_expired" if time and time <= datetime.now(timezone.utc) else "interview_invited"
     case = workflow.get_case(row["case_id"]) if row["case_id"] else None
     if not case:
         return "preparing_questions"
@@ -428,7 +466,7 @@ def contact_progress(row):
 def contacts(user=User):
     with db() as conn:
         rows = conn.execute("""
-            SELECT c.*, p.owner, p.filename, p.analysis_status, r.name AS reviewer_name,
+            SELECT c.*, (SELECT state FROM meeting_reviews WHERE contact=c.id) AS review_state, p.owner, p.filename, p.analysis_status, r.name AS reviewer_name,
                    r.email AS reviewer_email, r.company, a.name AS candidate_name
             FROM contacts c JOIN packages p ON p.id=c.package
             JOIN accounts r ON r.id=c.reviewer JOIN accounts a ON a.id=p.owner
@@ -449,6 +487,8 @@ def contact_company(ident: str, response: Response, user=User):
     response.headers["Cache-Control"] = "private, no-store"
     with db() as conn:
         contact = contact_for(conn, ident, user, "accepted")
+        if contact["position_snapshot"]:
+            return json.loads(contact["position_snapshot"])
         invitation = conn.execute("""SELECT contact_invitation_json FROM messages WHERE contact=?
                                    AND contact_invitation_json IS NOT NULL ORDER BY id DESC LIMIT 1""", (ident,)).fetchone()
         if invitation:
@@ -476,7 +516,8 @@ def invitation_snapshot(conn, body, user):
     description = body.company_description or company["description"]
     if not description:
         raise HTTPException(422, "Enter a short company description for the invitation.")
-    return {"company": {**dict(company), "description": description},
+    return {"company_code": body.company_code, "company": {**dict(company), "description": description},
+            "position_ids": [positions[position.index]["id"] for position in body.positions],
             "positions": [position.model_dump(exclude={"index"}) for position in body.positions]}
 
 
@@ -487,16 +528,24 @@ def invite(ident: str, body: ContactInvitation | None = None, reinvite: bool = F
         raise HTTPException(422, "Choose hiring positions for the new invitation.")
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        get_package(conn,ident,user)
+        package = get_package(conn, ident, user)
+        snapshot = invitation_snapshot(conn, body, user) if body else None
+        if snapshot:
+            contacts = recruitment_market.contacts_by_position(conn, package["owner"])
+            selected = [contacts.get((position_id, package["owner"])) for position_id in snapshot["position_ids"]]
+            if any(contact and not contact["legacy"] for contact in selected):
+                first = selected[0]
+                if first and first["reviewer"] == user["id"] and all(item and item["id"] == first["id"] for item in selected):
+                    return dict(contact_for(conn, first["id"], user))
+                raise HTTPException(409, "A selected position already has a recruitment request. Open it in Market.")
         added = not reinvite and conn.execute("INSERT OR IGNORE INTO contacts(id,reviewer,package) VALUES (?,?,?)",
                                                (uid(),user["id"],ident)).rowcount
-        row=conn.execute("SELECT id FROM contacts WHERE reviewer=? AND package=?",(user["id"],ident)).fetchone()
+        row=conn.execute("SELECT id FROM contacts WHERE reviewer=? AND package=? AND position_id IS NULL",(user["id"],ident)).fetchone()
         if row is None:
             raise HTTPException(404, "Contact not found.")
         contact=contact_for(conn,row["id"],user)
         retry = reinvite and contact["status"] == "declined"
-        if (added or retry) and body:
-            snapshot = invitation_snapshot(conn, body, user)
+        if (added or retry) and snapshot:
             if retry:
                 conn.execute("UPDATE contacts SET status='pending' WHERE id=?", (contact["id"],))
             record_message(conn, contact["id"], user,
@@ -509,10 +558,10 @@ def invite(ident: str, body: ContactInvitation | None = None, reinvite: bool = F
 
 @router.post("/contacts/{ident}/respond")
 def respond(ident: str, accept: bool, message_id: int | None = None, user=User):
-    role_required(user,"candidate")
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        contact_for(conn,ident,user)
+        contact = contact_for(conn, ident, user)
+        role_required(user, "reviewer" if contact["initiated_by"] == "candidate" else "candidate")
         latest = conn.execute("""SELECT id FROM messages WHERE contact=?
                               AND contact_invitation_json IS NOT NULL ORDER BY id DESC LIMIT 1""", (ident,)).fetchone()
         if message_id is not None and (latest is None or latest["id"] != message_id):
@@ -522,7 +571,8 @@ def respond(ident: str, accept: bool, message_id: int | None = None, user=User):
             raise HTTPException(409,"This invitation has already been answered.")
         row=contact_for(conn,ident,user)
         event = f"response:{latest['id']}" if latest else "response"
-        contact_notice(conn,row,user,"Contact invitation accepted" if accept else "Contact invitation declined",event)
+        subject = "Application" if row["initiated_by"] == "candidate" else "Contact invitation"
+        contact_notice(conn, row, user, f"{subject} {'accepted' if accept else 'declined'}", event)
         if accept:
             conn.execute("UPDATE packages SET analysis_status='queued' WHERE id=? AND analysis_status='idle' AND analysis IS NULL",(row["package"],))
             prepare_interview(conn,row)
@@ -1138,10 +1188,11 @@ def prepare_interview(conn,row):
         questions=[dict(question_id=f"q{i}",order=i,text=text,competency="other",objective="",
                         why_it_matters="",answer_seconds=90,source_claims=[]) for i,text in enumerate(prompts,1)]
         warnings=[]
+    role_context = row["position_title"]
     qs=interview_service.STORE.create_question_set(profile_id=row["package"],profile_snapshot=profile,
-        language="en",role_context=None,candidate_name=row["candidate_name"],questions=questions,
+        language="en",role_context=role_context,candidate_name=row["candidate_name"],questions=questions,
         document_markdown="",generation={"source":"profile-grounded templates" if claims else "general questions"},warnings=warnings)
-    case=workflow.STORE.create_case(profile_id=row["package"],role_context=None,
+    case=workflow.STORE.create_case(profile_id=row["package"],role_context=role_context,
         candidate_name=row["candidate_name"],required_reviewers=1,reviewer_emails=[row["reviewer_email"]],
         review_summary=None,profile_snapshot=profile,status="question_review")
     cid=case["case_id"]
@@ -1302,13 +1353,147 @@ def recruitment_follow_ups(ident: str,user=User):
     ]}
 
 
+def interview_options(conn, ident):
+    return [stored_interview_time(r[0]) for r in conn.execute(
+        "SELECT slot FROM interview_options WHERE contact=? ORDER BY slot", (ident,))]
+
+
+def occupied_interviews(conn, row):
+    return [stored_interview_time(r[0]) for r in conn.execute("""
+        SELECT c.interview_at FROM contacts c JOIN packages p ON c.package=p.id
+        WHERE c.id!=? AND c.booked=1 AND c.interview_at IS NOT NULL
+          AND (c.reviewer=? OR p.owner=?)""", (row["id"], row["reviewer"], row["owner"]))]
+
+
+def available_slot(time, occupied):
+    return all(abs(time-other) >= timedelta(minutes=45) for other in occupied)
+
+
+def suggest_interviews(occupied):
+    now = datetime.now(timezone(timedelta(hours=8)))
+    options = []
+    for day in range(21):
+        date = now + timedelta(days=day)
+        if date.weekday() >= 5:
+            continue
+        for hour in (10, 14, 16):
+            slot = date.replace(hour=hour, minute=0, second=0, microsecond=0)
+            if slot > now + timedelta(hours=2) and available_slot(slot, occupied):
+                options.append(slot.isoformat())
+                if len(options) == 6:
+                    return options
+    return options
+
+
+class CandidateTimes(BaseModel):
+    slots: list[datetime] = Field(max_length=5)
+
+
+@router.get("/contacts/{ident}/recruitment/availability")
+def availability(ident: str, day: str, user=User):
+    try:
+        start = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone(timedelta(hours=8)))
+    except ValueError:
+        raise HTTPException(422, "Invalid date.")
+    now = datetime.now(timezone.utc)
+    if not now - timedelta(days=2) < start < now + timedelta(days=366):
+        raise HTTPException(422, "Select a date within the next year.")
+    with db() as conn:
+        row = contact_for(conn, ident, user, "accepted")
+        occupied = occupied_interviews(conn, row)
+    return [slot.isoformat() for i in range(48)
+            if (slot := start + timedelta(minutes=i*30)) > now and available_slot(slot, occupied)]
+
+
+@router.put("/contacts/{ident}/recruitment/availability")
+def share_times(ident: str, body: CandidateTimes, user=User):
+    role_required(user, "candidate")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = contact_for(conn, ident, user, "accepted")
+        if row["booked"]:
+            raise HTTPException(409, "This interview is already confirmed.")
+        occupied = occupied_interviews(conn, row)
+        now = datetime.now(timezone.utc)
+        if any(not t.tzinfo or t <= now or not available_slot(t, occupied) for t in body.slots):
+            raise HTTPException(409, "Choose available future times.")
+        conn.execute("DELETE FROM candidate_times WHERE contact=?", (ident,))
+        conn.executemany("INSERT INTO candidate_times VALUES (?, ?)",
+                         [(ident, t.astimezone(timezone.utc).isoformat()) for t in set(body.slots)])
+        contact_notice(conn, row, user, "Candidate availability updated", section="#meeting")
+    return {"ok": True}
+
+
+def reserve_room(ident, stamp, reviewer, record=False):
+    mid = None
+    try:
+        if not meeting.enabled(reviewer):
+            raise ValueError("Organizer unavailable")
+        start = int(stored_interview_time(stamp).timestamp())
+        if record:
+            link,mid = meeting.create(start, record=True)
+        else:
+            link = meeting.create(start)
+    except meeting.QuotaError:
+        link = "Tencent Meeting · quota reached"
+    except Exception:
+        logging.warning("Meeting reservation unconfirmed for contact %s", ident)
+        link = meeting.FAILED
+    with db() as conn:
+        changed = conn.execute("""UPDATE contacts SET location=? WHERE id=? AND booked=1
+                                  AND interview_at=? AND location=?""", (link, ident, stamp, meeting.PENDING))
+        if changed.rowcount:
+            if record:
+                conn.execute("""UPDATE meeting_reviews SET stamp=?,link=?,meeting_id=?,due=?,state=? WHERE contact=?""",
+                    (stamp,link,mid,int(stored_interview_time(stamp).timestamp())+2700,
+                     "waiting" if link.startswith("https://") else "failed",ident))
+            row = contact_for(conn, ident, {"id":reviewer})
+            for account in (reviewer, row["owner"]):
+                notice(conn, account, "Interview link ready" if link.startswith("https://") else "Interview link pending",
+                       "/recruitment?contact="+ident+"#meeting")
+
+
+@router.put("/contacts/{ident}/recruitment/link")
+def supply_link(ident: str, body: Text, user=User):
+    role_required(user, "reviewer")
+    link = body.text.strip()
+    if not link.startswith("https://") or not urlsplit(link).hostname or len(link)>300:
+        raise HTTPException(422, "Enter an HTTPS meeting link.")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = contact_for(conn, ident, user, "accepted")
+        if not row["booked"] or row["location"] not in (meeting.PENDING, meeting.FAILED, "Tencent Meeting · quota reached"):
+            raise HTTPException(409, "Review the current appointment.")
+        conn.execute("UPDATE contacts SET location=? WHERE id=?", (link, ident))
+        contact_notice(conn, row, user, "Interview link ready", section="#meeting")
+    return {"ok": True}
+
+
 @router.get("/contacts/{ident}/recruitment")
 def recruitment(ident: str,user=User):
     row=linked_case(ident,user)
     cid=row["case_id"]
     stage=workflow.get_case(cid)["status"]
-    result={"stage":stage,"interview_at":stored_interview_time(row["interview_at"]).isoformat() if row["interview_at"] else None,
-            "location":row["location"],"booked":bool(row["booked"])}
+    if stage == "scheduled" and not row["booked"] and row["interview_at"]:
+        stage = "scheduling"
+    with db() as conn:
+        row = contact_for(conn, ident, user, "accepted")
+        review = meeting_review.view(conn,ident,user["role"]=="reviewer")
+        options = interview_options(conn, ident)
+        occupied = occupied_interviews(conn, row)
+        preferred = [t for (t,) in conn.execute("SELECT slot FROM candidate_times WHERE contact=? ORDER BY slot", (ident,))
+                     if stored_interview_time(t)>datetime.now(timezone.utc) and available_slot(stored_interview_time(t), occupied)]
+        proposed = options + ([stored_interview_time(row["interview_at"])] if row["interview_at"] else [])
+        suggestions = suggest_interviews(occupied_interviews(conn, row)) if user["role"]=="reviewer" and stage in {"pre_interview","scheduled","scheduling"} else []
+        history = [dict(entry) for entry in conn.execute("""
+            SELECT interview_at, location, booked FROM interview_proposal_history
+            WHERE contact=? ORDER BY id""", (ident,))]
+    for entry in history:
+        entry["interview_at"] = stored_interview_time(entry["interview_at"]).isoformat()
+        entry["booked"] = bool(entry["booked"])
+    result={"review":review,"cloud_enabled":bool(os.getenv("TENCENT_MEETING_TOKEN")) and meeting.enabled(row["reviewer"]),"stage":stage,"preferred":preferred,"tencent":meeting.enabled(row["reviewer"]),
+            "blocked":[t for t in proposed if not available_slot(t, occupied)],"alternatives":options,"suggestions":suggestions,"interview_at":stored_interview_time(row["interview_at"]).isoformat() if row["interview_at"] else None,
+            "location":row["location"],"booked":bool(row["booked"]), "interview_history": history}
     if stage=="question_review" and user["role"]=="reviewer":
         result["questions"]=workflow.get_current_question_set(cid)["questions"]
     if stage in {"pre_interview","scheduling","scheduled"}:
@@ -1344,42 +1529,85 @@ def submit_answers(ident: str,body: preinterview.Submission,user=User):
 
 
 @router.post("/contacts/{ident}/recruitment/interview")
-def interview(ident: str,body: InterviewInvite,user=User):
-    role_required(user,"reviewer")
-    row=linked_case(ident,user)
-    cid=row["case_id"]
-    if not body.location.strip() or body.time.tzinfo is None or body.time<=datetime.now(timezone.utc):
-        raise HTTPException(422,"Enter a future interview time (UTC+8) and a location.")
-    stamp=body.time.astimezone(timezone.utc).isoformat()
+def interview(ident: str, body: InterviewInvite, replace_confirmed: bool = False, user=User):
+    role_required(user, "reviewer")
+    cid = linked_case(ident, user)["case_id"]
+    location = body.location.strip()
+    if body.recording and (location!=meeting.AUTO or not os.getenv("TENCENT_MEETING_TOKEN")):
+        raise HTTPException(422,"Cloud recording requires Tencent auto-booking.")
+    if location in (meeting.PENDING, meeting.FAILED, "Tencent Meeting · quota reached") or (location == meeting.AUTO and not meeting.enabled(user["id"])):
+        raise HTTPException(409, "Choose a meeting link or room.")
+    if not location or body.time.tzinfo is None or body.time <= datetime.now(timezone.utc):
+        raise HTTPException(422, "Enter a future interview time (UTC+8) and a location.")
+    slots = [body.time, *body.alternatives]
+    if any(t.tzinfo is None or t <= datetime.now(timezone.utc) for t in slots) or len(set(slots)) != len(slots):
+        raise HTTPException(422, "Choose distinct future times with a time zone.")
+    # Keep the last possible time as the expiry boundary for existing clients.
+    times = sorted(t.astimezone(timezone.utc) for t in slots)
+    stamp = times[-1].isoformat()
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        row=contact_for(conn,ident,user,"accepted")
-        stage=workflow.get_case(cid)["status"]
-        if stage=="pre_interview":
+        row = contact_for(conn, ident, user, "accepted")
+        if row["booked"] and not replace_confirmed:
+            raise HTTPException(409, "This interview has already been accepted.")
+        occupied = occupied_interviews(conn, row)
+        if any(not available_slot(t, occupied) for t in times):
+            raise HTTPException(409, "A time overlaps a confirmed interview. Choose another time.")
+        review = meeting_review.view(conn,ident,False)
+        if row["booked"] and review and review["state"]!="failed":
+            raise HTTPException(409,"This appointment is linked to a cloud recording. Automatic rescheduling is unavailable.")
+        if bool(review)==body.recording and row["interview_at"] == stamp and row["location"] == location and interview_options(conn, ident) == times[:-1]:
+            return {"ok": True}
+        if row["booked"]:
+            sessions = [session for session in seminar_store.list_sessions(row["package"])
+                        if session.get("contact_id") == ident and not session.get("enrichment")]
+            if any(session.get("recordings_submitted") or conn.execute(
+                "SELECT 1 FROM seminar_publications WHERE session_id=?", (session["id"],)
+            ).fetchone() for session in sessions):
+                raise HTTPException(409, "Recordings have already been submitted for this interview.")
+        stage = workflow.get_case(cid)["status"]
+        if stage == "pre_interview":
             preinterview.approve(cid)
-        elif stage!="scheduling":
-            raise HTTPException(409,"The case is not awaiting an interview invitation.")
-        if row["interview_at"]==stamp and row["location"]==body.location.strip():
-            return {"ok":True}
-        if not conn.execute("""UPDATE contacts SET interview_at=?,location=?,activity=CURRENT_TIMESTAMP
-                               WHERE id=? AND booked=0""",
-                            (stamp,body.location.strip(),ident)).rowcount:
-            raise HTTPException(409,"This interview has already been accepted.")
-        contact_notice(conn,row,user,"Interview invitation updated" if row["interview_at"] else "In-person interview invitation",section="#interview")
-    return {"ok":True}
+        elif stage not in {"scheduling", "scheduled"}:
+            raise HTTPException(409, "The case is not awaiting an interview invitation.")
+        if row["interview_at"]:
+            conn.execute("""INSERT INTO interview_proposal_history(contact, interview_at, location, booked)
+                            VALUES (?, ?, ?, ?)""", (ident, row["interview_at"], row["location"], row["booked"]))
+        conn.execute("""UPDATE contacts SET interview_at=?,location=?,booked=0,activity=CURRENT_TIMESTAMP
+                        WHERE id=?""", (stamp, location, ident))
+        conn.execute("DELETE FROM interview_options WHERE contact=?", (ident,))
+        conn.executemany("INSERT INTO interview_options(contact,slot) VALUES (?,?)",
+                         [(ident, time.isoformat()) for time in times[:-1]])
+        conn.execute("DELETE FROM meeting_reviews WHERE contact=?",(ident,))
+        if body.recording:
+            conn.execute("INSERT INTO meeting_reviews(contact,state) VALUES (?, 'requested')",(ident,))
+        subject = "Interview invitation updated" if row["interview_at"] else "Interview invitation"
+        contact_notice(conn, row, user, subject, section="#interview")
+    return {"ok": True}
 
 
 @router.post("/contacts/{ident}/recruitment/confirm")
-def confirm(ident: str,user=User):
+def confirm(ident: str, background_tasks: BackgroundTasks, record: bool = False, expected_time: datetime | None = None, expected_location: str | None = None, user=User):
     role_required(user,"candidate")
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         row=contact_for(conn,ident,user,"accepted")
-        if row["booked"]:
-            return {"ok":True}
         if not row["interview_at"]:
             raise HTTPException(409,"There is no interview invitation to accept.")
         scheduled=stored_interview_time(row["interview_at"])
+        if (expected_time is not None and expected_time != scheduled and expected_time not in interview_options(conn, ident)
+                or expected_location is not None and expected_location != row["location"]):
+            raise HTTPException(409, "The interview details changed. Review the latest invitation.")
+        if row["booked"]:
+            return {"ok": True}
+        requested=meeting_review.view(conn,ident,False)
+        if record and not requested:
+            raise HTTPException(409,"The recording request changed. Review the invitation.")
+        if requested and not record:
+            conn.execute("DELETE FROM meeting_reviews WHERE contact=?",(ident,))
+        scheduled = expected_time or scheduled
+        if not available_slot(scheduled, occupied_interviews(conn, row)):
+            raise HTTPException(409, "This time is no longer available. Choose another time.")
         if scheduled<=datetime.now(timezone.utc):
             raise HTTPException(410,"This interview invitation has expired. Ask your reviewer for a new time.")
         case=workflow.get_case(row["case_id"])
@@ -1387,8 +1615,15 @@ def confirm(ident: str,user=User):
             workflow.advance_case(row["case_id"],"scheduled",actor=user["email"],reason="interview_accepted")
         elif case["status"]!="scheduled":
             raise HTTPException(409,"The case is not ready for scheduling.")
-        conn.execute("UPDATE contacts SET booked=1,activity=CURRENT_TIMESTAMP WHERE id=?",(ident,))
-        contact_notice(conn,row,user,"Interview confirmed","confirmed","#interview")
+        conn.execute("UPDATE contacts SET booked=1,interview_at=?,activity=CURRENT_TIMESTAMP WHERE id=?",
+                     (scheduled.astimezone(timezone.utc).isoformat(), ident))
+        conn.execute("DELETE FROM interview_options WHERE contact=?", (ident,))
+        conn.execute("DELETE FROM candidate_times WHERE contact=?", (ident,))
+        if row["location"] == meeting.AUTO:
+            conn.execute("UPDATE contacts SET location=? WHERE id=?", (meeting.PENDING, ident))
+            background_tasks.add_task(reserve_room, ident, scheduled.astimezone(timezone.utc).isoformat(), row["reviewer"],record)
+        revision = conn.execute("SELECT max(id) FROM interview_proposal_history WHERE contact=?", (ident,)).fetchone()[0]
+        contact_notice(conn, row, user, "Interview confirmed", f"confirmed:{revision}" if revision else "confirmed", "#interview")
     return {"ok":True}
 
 
@@ -1439,4 +1674,150 @@ def edit_question(ident: str,question_id: str,request: Request,body: Text | None
                 raise HTTPException(422,"Enter a question with 1 to 1,200 characters.")
         except interview_service.InterviewWorkflowError as exc:
             raise HTTPException(409,exc.detail) from exc
+    return {"ok":True}
+
+
+@router.put("/me/matching")
+def update_matching(body: recruitment_market.Preferences, user=User):
+    role_required(user, "candidate")
+    with db() as conn:
+        recruitment_market.save_preferences(conn, user["id"], body)
+    return body
+
+
+@router.get("/market")
+def market(response: Response, user=User):
+    response.headers["Cache-Control"] = "private, no-store"
+    with db() as conn:
+        if user["role"] == "candidate":
+            return recruitment_market.candidate_recommendations(conn, user["id"])
+        role_required(user, "reviewer")
+        return recruitment_market.reviewer_recommendations(conn, user["id"])
+
+
+class MarketContact(BaseModel):
+    package_id: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/market/positions/{position_id}/{action}")
+def start_market_contact(position_id: str, action: Literal["apply", "invite"], body: MarketContact, user=User):
+    applying = action == "apply"
+    role = "candidate" if applying else "reviewer"
+    role_required(user, role)
+
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        positions = recruitment_market.open_positions(conn, None if applying else user["id"], position_id)
+        position = next((entry for entry in positions if entry["id"] == position_id), None)
+        if position is None:
+            raise HTTPException(404, "Hiring position not found.")
+        candidate_id = get_package(conn, body.package_id, user)["owner"]
+        reviewer = user["id"]
+        if applying:
+            reviewer = conn.execute("""SELECT reviewer_id FROM company_managers
+                                       WHERE company_code=? ORDER BY rowid LIMIT 1""",
+                                    (position["company_code"],)).fetchone()[0]
+        ident = uid()
+        snapshot = {
+            "name": position["company_name"], "description": position["company_description"], "website": position["website"],
+            "positions": [{"title": position["title"], "description": position["description"]}],
+        }
+        existing = recruitment_market.contacts_by_position(conn, candidate_id).get((position_id, candidate_id))
+        if existing:
+            return {"id": existing["id"] if applying or existing["reviewer"] == reviewer else None,
+                    "status": existing["status"], "created": False}
+        conn.execute("""
+            INSERT INTO contacts(id, reviewer, package, position_id, candidate_id, position_title, position_company,
+                                 position_snapshot, initiated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (ident, reviewer, body.package_id, position_id, candidate_id, position["title"], position["company_name"],
+              json.dumps(snapshot, ensure_ascii=False), role))
+
+        contact = contact_for(conn, ident, user)
+        subject = f"New application for {position['title']}" if applying else f"Invitation for {position['title']}"
+        contact_notice(conn, contact, user, subject, "opened")
+        return {"id": ident, "status": "pending", "created": True}
+
+
+@router.get("/me/matching")
+def get_matching(response: Response, user=User):
+    role_required(user, "candidate")
+    response.headers["Cache-Control"] = "private, no-store"
+    with db() as conn:
+        return recruitment_market.preferences(conn, user["id"])
+
+@router.post("/contacts/{ident}/recruitment/debrief/{action}")
+def manage_debrief(ident: str, action: Literal["publish","retry"], user=User):
+    role_required(user,"reviewer")
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row=contact_for(conn,ident,user,"accepted")
+        if action=="publish":
+            if not conn.execute("UPDATE meeting_reviews SET state='published' WHERE contact=? AND state='draft' AND report IS NOT NULL",(ident,)).rowcount:
+                raise HTTPException(409,"No draft is ready.")
+            contact_notice(conn,row,user,"Interview report published",section="#debrief")
+        elif not conn.execute("""UPDATE meeting_reviews SET state=CASE WHEN transcript IS NULL THEN 'waiting' ELSE 'analysing' END,
+                attempts=0,due=unixepoch() WHERE contact=? AND state IN ('paused','quota')""",(ident,)).rowcount:
+            raise HTTPException(409,"Sync is already active.")
+    return {"ok":True}
+
+class MailAddress(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class MailVerification(MailAddress):
+    code: str = Field(max_length=6)
+
+
+@router.get("/email/ready")
+def email_ready(response: Response):
+    response.headers["Cache-Control"]="no-store"
+    return {"ready":bool(portal_mail.settings())}
+
+
+@router.post("/email/register-code")
+def registration_code(body: MailAddress, request: Request):
+    return portal_mail.issue("register",body.email,request.client.host if request.client else "local")
+
+
+@router.get("/me/email")
+def email_status(response: Response,user=User):
+    with db() as conn:
+        binding=conn.execute("SELECT address,enabled FROM mail_binding WHERE account=?",(user["id"],)).fetchone()
+        last=conn.execute("""SELECT o.state FROM recruitment_outbox o JOIN portal_notices n ON n.id=o.id
+            JOIN mail_binding b ON b.account=n.account AND b.generation=o.generation
+            WHERE n.account=? ORDER BY o.rowid DESC LIMIT 1""",(user["id"],)).fetchone()
+    return {**email_ready(response),"address":binding["address"] if binding else None,
+            "enabled":bool(binding and binding["enabled"]),"latest":last[0] if last else None}
+
+
+@router.post("/me/email/code")
+def binding_code(body: MailAddress,user=User):
+    return portal_mail.issue(user["id"],body.email,user["id"])
+
+
+@router.put("/me/email")
+def verify_email_binding(body: MailVerification,user=User):
+    email=portal_mail.address(body.email)
+    with db() as conn:
+        portal_mail.verify(conn,user["id"],email,body.code)
+        portal_mail.bind(conn,user["id"],email)
+        notice(conn,user["id"],"Email alerts enabled","/recruitment")
+    return {"ok":True}
+
+
+@router.patch("/me/email")
+def toggle_email(enabled: bool,user=User):
+    with db() as conn:
+        if not conn.execute("UPDATE mail_binding SET enabled=?,generation=? WHERE account=?",
+                            (enabled,uid(),user["id"])).rowcount:
+            raise HTTPException(409,"Verify an email address first.")
+    return {"ok":True}
+
+
+@router.delete("/me/email")
+def remove_email(user=User):
+    with db() as conn:
+        conn.execute("DELETE FROM mail_binding WHERE account=?",(user["id"],))
+        conn.execute("DELETE FROM mail_code WHERE scope=?",(user["id"],))
     return {"ok":True}

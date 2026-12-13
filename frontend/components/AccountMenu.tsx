@@ -59,6 +59,8 @@ export default function AccountMenu({ user, inHeader = false }: { user: Person; 
               ["Qualification", user.degree], ["Current stage", user.stage]] as const).map(([label, value]) =>
               value ? <div key={label} className="flex items-start justify-between gap-3"><dt className="shrink-0 text-ink/70">{label}</dt><dd className="break-words text-right">{value}</dd></div> : null)}
           </dl>
+          <Link href={(user.role==="reviewer"?"/faculty/"+user.id:user.role==="manager"?"/manager/email":"/personal-profile")+"#notification-email"} onClick={()=>setOpen(false)}
+            className="block rounded-lg border border-ink/15 px-3 py-2 text-sm text-ink hover:bg-ink/5">Notification email</Link>
           {user.role==="reviewer" && <Link href="/company-settings" onClick={()=>setOpen(false)}
             className="block rounded-lg border border-ink/15 px-3 py-2 text-sm text-ink hover:bg-ink/5">Company settings</Link>}
           {error && <p role="alert" className="text-xs text-rose-800">{error}</p>}

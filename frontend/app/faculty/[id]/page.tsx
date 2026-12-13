@@ -1,4 +1,5 @@
 "use client";
+import EmailBinding from "@/components/EmailBinding";
 import { use, useState } from "react";
 import { useWorkspaceAccount } from "@/components/PortalGate";
 import { useAction,usePortalData } from "@/components/coordination/usePortalData";
@@ -13,6 +14,7 @@ export default function Page({params}:{params:Promise<{id:string}>}){
   const [file,setFile]=useState(false);
   const [draft,setDraft]=useState<string|null>(null);
   return <main className="coord"><header><small>Reviewer directory</small><h1>{data?.name||"Faculty profile"}</h1></header>
+    {account.id===id&&account.role==="reviewer"&&<EmailBinding profile email={account.email}/>}
     <p role="status">{error||message}</p>
     {data&&<>{account.id===id&&account.role==="reviewer"&&<form onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget,payload=new FormData(form);

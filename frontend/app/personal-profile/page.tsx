@@ -1,15 +1,23 @@
 "use client";
 
+import EmailBinding from "@/components/EmailBinding";
+import {useWorkspaceAccount} from "@/components/PortalGate";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Section } from "@/components/Section";
 import { input, outline, pill, portal } from "@/lib/portal";
+
+import MatchingPreferences from "@/components/recruitment/MatchingPreferences";
+import type { MatchingPreferences as Preferences } from "@/lib/recruitment-market";
 
 type ProfileForm = { completed: boolean; introduction: string; prompts: string[] };
 const endpoint = "/me/personal-profile";
 const ratingsScale = [1, 2, 3, 4, 5];
 
 export default function PersonalProfilePage() {
+  const account=useWorkspaceAccount();
+  const [preferences, setPreferences] = useState<Preferences>();
+  const [preferencesError, setPreferencesError] = useState("");
   const [form, setForm] = useState<ProfileForm>();
   const [ratings, setRatings] = useState<Record<number, number>>({});
   const [introduction, setIntroduction] = useState("");
@@ -20,6 +28,10 @@ export default function PersonalProfilePage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    portal<Preferences>("/me/matching", "GET", undefined, controller.signal)
+      .then(setPreferences).catch(error => {
+        if (!controller.signal.aborted) setPreferencesError(error.message);
+      });
     portal<ProfileForm>(endpoint, "GET", undefined, controller.signal).then(data => {
       setForm(data);
       setIntroduction(data.introduction);
@@ -54,6 +66,12 @@ export default function PersonalProfilePage() {
       <Link href="/recruitment" className="link-btn text-sm text-accent">← Back to recruitment</Link>
       <h1 className="mt-2 font-display text-4xl font-semibold sm:text-5xl">Beyond the CV</h1>
     </header>
+    <EmailBinding profile email={account.email}/>
+    <Section title="Job preferences" collapsible={false}>
+      {preferences ? <MatchingPreferences initial={preferences}/>
+        : preferencesError ? <p role="alert" className="text-rose-800">{preferencesError}</p>
+          : <p role="status">Loading job preferences…</p>}
+    </Section>
     {!form && !error && <p role="status">Loading your profile…</p>}
     {form && <Section title={form.completed ? "Your introduction" : "Everyday interests"} collapsible={false}>
       <form className="space-y-5" onSubmit={submit}>

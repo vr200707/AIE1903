@@ -2,8 +2,17 @@
 
 import {useEffect, useRef, useState} from "react";
 import {input, outline} from "@/lib/portal";
+import {readLabels, workModes, type WorkMode} from "@/lib/recruitment-market";
 
-export type Position = {title:string; description:string};
+export type Position = {
+  id?: string;
+  title: string;
+  description: string;
+  location?: string;
+  work_mode?: WorkMode | null;
+  required_skills?: string[];
+  preferred_skills?: string[];
+};
 export type Company = {code:string; name:string; website:string; description?:string; positions:Position[]};
 
 const emptyPosition=()=>({title:"",description:""});
@@ -25,7 +34,7 @@ export function CompanyFields({company,positions,onPositionsChange,busy}:{
     }
   },[positions.length]);
 
-  function change(index:number,field:keyof Position,value:string) {
+  function change<K extends keyof Position>(index:number,field:K,value:Position[K]) {
     onPositionsChange(positions.map((position,i)=>i===index?{...position,[field]:value}:position));
   }
 
@@ -56,13 +65,33 @@ export function CompanyFields({company,positions,onPositionsChange,busy}:{
       <textarea aria-label="Position description" className={input+" mt-1"} value={positions[selected]?.description??""}
         onChange={e=>change(selected,"description",e.target.value)} maxLength={4000} rows={4}/>
     </label>
+    {company && positions[selected] && <fieldset key={selected} disabled={busy} className="grid gap-3 rounded-xl border border-ink/15 p-3 sm:grid-cols-2">
+      <legend className="px-1 text-sm font-medium">Matching criteria · {positions[selected].title || "New position"}</legend>
+      <label className="block text-sm">Location
+        <input className={input + " mt-1"} maxLength={120} value={positions[selected].location ?? ""}
+          onChange={event => change(selected, "location", event.target.value)} placeholder="Kuala Lumpur"/>
+      </label>
+      <label className="block text-sm">Work arrangement
+        <select className={input + " mt-1"} value={positions[selected].work_mode ?? ""}
+          onChange={event => change(selected, "work_mode", (event.target.value || null) as WorkMode | null)}>
+          <option value="">Unspecified</option>
+          {workModes.map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+        </select>
+      </label>
+      {(["required_skills", "preferred_skills"] as const).map(field => <label className="block text-sm" key={field}>
+        {field === "required_skills" ? "Required skills" : "Preferred skills"}
+        <input className={input + " mt-1"} placeholder="Python, SQL" maxLength={800}
+          defaultValue={positions[selected][field]?.join(", ") ?? ""}
+          onChange={event => change(selected, field, readLabels(event.target.value))}/>
+      </label>)}
+    </fieldset>}
     <label className="block">Company website<input name="website" type="url" autoComplete="url" className={input}
       placeholder="https://example.com" defaultValue={company?.website} required maxLength={2083}/></label>
   </>;
 }
 
 export function readPositions(positions:Position[]) {
-  const filled=positions.map(({title,description})=>({title:title.trim(),description:description.trim()}))
+  const filled=positions.map(position=>({...position,title:position.title.trim(),description:position.description.trim()}))
     .filter(position=>position.title||position.description);
   if(!filled.length)throw Error("Enter at least one hiring position.");
   const incomplete=filled.findIndex(position=>!position.title||!position.description);

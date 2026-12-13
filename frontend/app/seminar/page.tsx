@@ -4,6 +4,7 @@ import {Suspense,useEffect,useRef,useState} from "react";
 import {useRouter,useSearchParams} from "next/navigation";
 import {useWorkspaceAccount} from "@/components/PortalGate";
 import {usePortalData} from "@/components/coordination/usePortalData";
+import Agenda from "@/components/recruitment/Agenda";
 import SessionWorkspace from "@/components/seminar/SessionWorkspace";
 import {seminarRequest,sessionLabel,type SessionInfo} from "@/lib/seminar";
 import {input,pill,outline} from "@/lib/portal";
@@ -14,15 +15,15 @@ function CreateSeminar({contact}:{contact:string}){
   const {data,error}=usePortalData<{id:string;progress:string;candidate_name:string}[]>("/contacts");
   const [title,setTitle]=useState(""),[busy,setBusy]=useState(false),[failure,setFailure]=useState("");
   const candidate=data?.find(c=>c.id===contact&&c.progress==="interview_confirmed");
-  return <><h1 className="text-3xl font-semibold">Create offline seminar</h1>
+  return <><h1 className="text-3xl font-semibold">Add interview recordings</h1>
     {candidate&&user.role==="reviewer"?<form className="space-y-4" onSubmit={async e=>{
       e.preventDefault();if(busy)return;setBusy(true);setFailure("");
       try{nonce.current||=Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
         const record=await seminarRequest<SessionInfo>("","POST",{contact_id:contact,title,nonce:nonce.current});
         router.replace(`/seminar?session=${record.id}`);
       }catch(e){setFailure(String(e));setBusy(false);}
-    }}><p>{candidate.candidate_name}</p><label>Seminar topic<input className={input} required maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/></label>
-      <button disabled={busy||!title.trim()} className={pill}>Create seminar</button></form>:
+    }}><p>{candidate.candidate_name}</p><label>Interview topic<input className={input} required maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/></label>
+      <button disabled={busy||!title.trim()} className={pill}>Continue to recordings</button></form>:
     <p>{data?"A confirmed interview with this candidate is required.":"Loading interview…"}</p>}
     {(failure||error)&&<p role="alert">{failure||error}</p>}</>;
 }
@@ -30,11 +31,11 @@ function Directory({invites}:{invites:boolean}){
   const requests=usePortalData<Invitation[]>("/requests",5000);
   const [records,setRecords]=useState<SessionInfo[]>(),[error,setError]=useState("");
   useEffect(()=>{
-    let active=true;const load=()=>seminarRequest<SessionInfo[]>().then(r=>{if(active){setRecords(r);setError("");}},
+    let active=true;const load=()=>seminarRequest<SessionInfo[]>().then(r=>{if(active){setRecords(r.filter(item=>item.accepted!==false));setError("");}},
       e=>{if(active)setError(e.message);});
     void load();const timer=setInterval(load,5000);return ()=>{active=false;clearInterval(timer);};
   },[]);
-  return <><h1 className="text-3xl font-semibold">Seminar</h1>
+  return <><Agenda requests={requests.data}/>
     <nav aria-label="Seminar views" className="flex flex-wrap gap-2">
       <Link className={invites?outline:pill} aria-current={!invites?"page":undefined} href="/seminar">Seminar Records</Link>
       <Link className={invites?pill:outline} aria-current={invites?"page":undefined} href="/seminar?tab=invitations">Seminar Invitations</Link></nav>

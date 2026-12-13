@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { createPortal } from "react-dom";
 import Sidebar from "@/components/Sidebar";
 import AccountMenu from "@/components/AccountMenu";
+import EmailBinding from "./EmailBinding";
 import NotificationBell from "@/components/NotificationBell";
 import Messages from "@/components/recruitment/Messages";
 import Starfield, { HERO_IMAGE } from "@/components/Starfield";
@@ -52,9 +53,10 @@ function VerifiedWorkspace({path,children}: {path:string; children:ReactNode}) {
   if(verified?.path!==path) return <p className="p-8 text-ink/75" role="status">Loading workspace…</p>;
   const user=verified.user;
   if(path==="/career-model") return <AccountContext.Provider key={user.id} value={user}>{children}</AccountContext.Provider>;
-  return <AccountContext.Provider key={user.id} value={user}><div className="flex min-h-screen flex-col lg:flex-row">
+  const peak=path==="/recruitment"||path.startsWith("/profiles/")||path==="/personal-profile"||path==="/company-settings"||path==="/seminar"||path.startsWith("/requests/");
+  return <AccountContext.Provider key={user.id} value={user}><div data-peak={peak||undefined} className="flex min-h-screen flex-col lg:flex-row">
     {/* 全局冰山背景：所有工作区页面共享，calm 静态模式；首页 / 自带全屏背景与开场动画，不重复挂载 */}
-    {path!=="/" && <Starfield image={HERO_IMAGE} calm />}
+    {!peak&&path!=="/" && <Starfield image={HERO_IMAGE} calm />}
     <Sidebar user={user} />
     <div className="min-w-0 flex-1">
       <header className="relative z-20 flex items-center justify-between gap-2 border-b border-ink/10 px-4 py-2.5 lg:justify-end lg:px-6">
@@ -62,6 +64,7 @@ function VerifiedWorkspace({path,children}: {path:string; children:ReactNode}) {
         <div className="flex shrink-0 items-center gap-2">
           {path==="/recruitment" && <div ref={setHeaderActions} className="flex items-center gap-2 [&>button]:whitespace-nowrap max-sm:[&>button]:px-2.5"/>}
           {path!=="/recruitment" && user.role!=="manager" && <Messages user={user} />}
+          <EmailBinding email={user.email} home={user.role==="manager"?"/manager":"/recruitment"}/>
           <NotificationBell />
         </div>
       </header>

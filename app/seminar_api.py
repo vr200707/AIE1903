@@ -90,6 +90,7 @@ def public(record: dict, summary: bool = False) -> dict:
 
 
 class SeminarRequest(BaseModel):
+    enrichment: bool = False
     contact_id: str
     title: str = Field(min_length=1, max_length=200)
     nonce: str = Field(default_factory=lambda: uuid.uuid4().hex, min_length=8, max_length=100)
@@ -112,7 +113,9 @@ def session_access(conn, record, user):
 def request_summary(conn,record,operator):
     published=conn.execute("SELECT revision FROM seminar_publications WHERE session_id=?",(record["id"],)).fetchone()
     return {**{k:record.get(k) for k in ("id","title","candidate_name","reviewer_name","contact_id","recordings_submitted",
-                                       "scheduled_at","stage","status","progress")}, "accepted":True,
+                                       "scheduled_at","stage","status","progress")}, "accepted":record.get("decision","accepted")=="accepted",
+            "enrichment":record.get("enrichment",False),"decision":record.get("decision","accepted"),
+            "initiator":record.get("initiator"),
             "operator":"manager" if record.get("coordination_request") else "reviewer",
             "can_operate":operator,"revision":published[0] if published else 0}
 
@@ -131,6 +134,10 @@ def authorize_seminar(request: Request, response: Response):
     if operator is None:
         raise HTTPException(404, "Seminar request not found.")
     operation = request.scope["route"].name
+    if operation == "respond_enrichment":
+        return
+    if record.get("decision","accepted") != "accepted":
+        raise HTTPException(409,"This seminar has not been accepted.")
     if operation in {"session_info","published_report","published_video"}:
         return
     if not operator:
@@ -154,12 +161,29 @@ def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None)
             from app.portal_api import contact_for
             from app.portal_store import db, role_required
             user = request.state.seminar_user
-            role_required(user, "reviewer")
+            if not body.enrichment:
+                role_required(user, "reviewer")
             if not body.title.strip():
                 raise HTTPException(422, "Enter a seminar title.")
             with db() as conn:
                 conn.execute("BEGIN IMMEDIATE")
                 contact = contact_for(conn, body.contact_id, user, "accepted")
+                if body.enrichment:
+                    ident = "sem_" + uuid.uuid5(uuid.NAMESPACE_URL, f"enrichment:{user['id']}:{contact['id']}:{body.nonce}").hex
+                    with store.lock:
+                        for record in store.list_sessions(contact["package"]):
+                            if record.get("contact_id") != contact["id"] or not record.get("enrichment"):
+                                continue
+                            if record["id"] == ident or record["decision"] != "declined":
+                                return request_summary(conn, record, user["role"] == "reviewer")
+                        record = store.create(contact["package"], body.title.strip(), session_id=ident, link=dict(
+                            contact_id=contact["id"], candidate_id=contact["owner"], reviewer_id=contact["reviewer"],
+                            candidate_name=contact["candidate_name"], reviewer_name=contact["reviewer_name"],
+                            enrichment=True, initiator=user["role"], decision="pending", accepted=False))
+                    recipient = contact["owner"] if user["role"] == "reviewer" else contact["reviewer"]
+                    notice(conn, recipient, "Résumé enrichment requested", "/recruitment?contact="+contact["id"]+"#enrichment",
+                           ident, record["title"])
+                    return request_summary(conn, record, user["role"] == "reviewer")
                 if not contact["booked"]:
                     raise HTTPException(409,"The candidate must confirm the interview first.")
                 ident="sem_"+uuid.uuid5(uuid.NAMESPACE_URL,f"{user['id']}:{contact['id']}:{body.nonce}").hex
@@ -172,6 +196,26 @@ def create_seminar_router(profile_resolver: Callable[[str], dict] | None = None)
                             candidate_name=contact["candidate_name"],reviewer_name=user["name"],accepted=True))
                 notice(conn,contact["owner"],"Seminar created","/seminar?session="+ident,ident,record["title"])
                 return request_summary(conn,record,True)
+
+        @router.post("/{session_id}/respond")
+        def respond_enrichment(session_id: str, accept: bool, request: Request):
+            from app.portal_api import contact_for
+            user = request.state.seminar_user
+            with db() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                with store.lock:
+                    record = get_record(session_id)
+                    if not record.get("enrichment") or record["initiator"] == user["role"]:
+                        raise HTTPException(403, "Only the invited participant can respond.")
+                    contact_for(conn, record["contact_id"], user, "accepted")
+                    if record["decision"] != "pending":
+                        raise HTTPException(409, "This request has already been answered.")
+                    record["decision"] = "accepted" if accept else "declined"
+                    record["accepted"] = accept
+                    store.save(record)
+                notice(conn, record[record["initiator"]+"_id"], "Résumé enrichment "+record["decision"],
+                       "/recruitment?contact="+record["contact_id"]+"#enrichment", session_id+":response", record["title"])
+                return request_summary(conn, record, user["role"] == "reviewer")
 
         @router.get('')
         def requests(request: Request):

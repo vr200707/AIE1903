@@ -15,6 +15,7 @@ import {
   fetchScore,
   askQuestion,
 } from "@/lib/api";
+import { Alpine, Dossier } from "@/components/recruitment/Alpine";
 import { Section } from "@/components/Section";
 import Starfield, { HERO_IMAGE } from "@/components/Starfield";
 import IntroOverlay from "@/components/IntroOverlay";
@@ -901,8 +902,8 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
 
   return (
     <div className="relative min-h-screen text-ink/90">
-      <Starfield image={HERO_IMAGE} calm />
-      <main className="mx-auto max-w-6xl space-y-5 px-8 py-10">
+      {!shared&&<Starfield image={HERO_IMAGE} calm />}
+      <main className="mx-auto max-w-6xl space-y-5 px-4 sm:px-8 py-10">
         <div
           className="animate-pop flex items-center justify-between gap-4"
           style={{ animationDelay: "0.05s" }}
@@ -917,7 +918,7 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
               />
             )}
             {profileId && <button className="rounded-full border border-ink/20 px-4 py-2 text-sm" onClick={() => router.push(`/recruitment?profile_id=${encodeURIComponent(profileId)}`)}>Open recruitment</button>}
-            {recruitmentContact && <button className="rounded-full border border-ink/20 px-4 py-2 text-sm" onClick={() => router.push(`/seminar?contact=${encodeURIComponent(recruitmentContact)}`)}>Request a new seminar</button>}
+            {recruitmentContact && <button className="rounded-full border border-ink/20 px-4 py-2 text-sm" onClick={() => router.push(`/recruitment?contact=${encodeURIComponent(recruitmentContact)}#enrichment`)}>Résumé enrichment</button>}
             <OverviewButton
               onClick={() => {
                 setOverviewSelect(null);
@@ -927,6 +928,17 @@ function Profile({ recruitmentContact }: { recruitmentContact: string | null }) 
             />
           </div>
         </div>
+        {shared&&<section className="peak-stage">
+          <Alpine/>
+          <div className="peak-copy"><h1>{c.basic_info.name||"Candidate profile"}</h1>
+            <p className="peak-sub">{[c.basic_info.position,c.basic_info.institution].filter(Boolean).join(" · ")}</p>
+            <div className="flex gap-3 flex-wrap">
+              <a href={"/api/portal/packages/"+shared.id+"/pdf"} target="_blank" rel="noreferrer" className="peak-button">Read résumé</a>
+              <button className="peak-button" onClick={()=>{setOverviewSelect(null);setOverviewOpen(true)}}>Explore overview</button>
+            </div>
+          </div>
+          <Dossier id={shared.id} name={c.basic_info.name||"Résumé"}/>
+        </section>}
         {shared&&<section><h2 className="font-semibold">Profile explanations</h2><Explain target="profile"/></section>}
         {analysisWarnings.length > 0 && (
           <div
